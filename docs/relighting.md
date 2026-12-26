@@ -3,8 +3,8 @@
 The bound head of `raw.field_train` stores colors with the studio light in them. This optional stage replaces them by a material and an explicit light. It changes no other stage, and it keeps geometry, opacity and binding frozen.
 
 ```text
-python -m gaussian_head.volumetric.relight fit CAPTURE --config actor.json --field field.npz --checkpoint stage1.pt --material material.npz
-python -m gaussian_head.volumetric.relight light --toward -1 -0.6 -0.9 --config actor.json --field field.npz --checkpoint stage1.pt --material material.npz --picture lit.png
+python -m gaussian_head_actor.volumetric.relight fit CAPTURE --config actor.json --field field.npz --checkpoint stage1.pt --material material.npz
+python -m gaussian_head_actor.volumetric.relight light --toward -1 -0.6 -0.9 --config actor.json --field field.npz --checkpoint stage1.pt --material material.npz --picture lit.png
 ```
 
 A direction points from the head to the lamp in capture space: +X to the actor's left, +Y down, -Z out of the face.

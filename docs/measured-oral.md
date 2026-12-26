@@ -19,7 +19,7 @@ $actor = "$run\final\actor.json"
 $out = "$run\measured-oral"
 $py = "$work\render\Scripts\python.exe"
 $gh = "$work\render\Scripts\gaussian-head-actor.exe"
-& $py -m gaussian_head.raw.measured_oral `
+& $py -m gaussian_head_actor.raw.measured_oral `
     --actor $actor --capture "$run\capture.json" `
     --footage "$run\raw.json" --dense "$run\dense" --out $out
 if ($LASTEXITCODE) { throw "Oral calibration failed" }
@@ -36,7 +36,7 @@ Start from the same trained `$actor` as above, before adding `oral_field`, silho
 
 ```powershell
 $bite = "$run\opposed-oral"
-& $py -m gaussian_head.raw.measured_oral `
+& $py -m gaussian_head_actor.raw.measured_oral `
     --actor $actor --capture "$run\capture.json" `
     --footage "$run\raw.json" --dense "$run\dense" `
     --opposed --out $bite
@@ -67,7 +67,7 @@ When a wide smile suddenly hides the upper incisors, first compare the full sour
 ```powershell
 $before = "$bite\actor.json"
 $fold = "$run\upper-fold"
-& $py -m gaussian_head.raw.measured_oral.fold `
+& $py -m gaussian_head_actor.raw.measured_oral.fold `
     --actor $before --capture "$run\capture.json" `
     --footage "$run\raw.json" --out $fold
 if ($LASTEXITCODE) { throw "Upper fold fit failed" }
@@ -88,11 +88,11 @@ Use the same `$py` and `$run` as above, with the files produced through the raw 
 
 ```powershell
 $poses = "$run\poses-upper"
-& $py -m gaussian_head.volumetric.train register "$run\actor.json" "$run\predicted.json" `
+& $py -m gaussian_head_actor.volumetric.train register "$run\actor.json" "$run\predicted.json" `
     --flow "$run\capture\motion\start.npy" --render-driver "$run\capture\motion\parent.npz" `
     --upper-rim "$run\raw.json" --out $poses
 if ($LASTEXITCODE) { throw "Upper lip registration failed" }
-& $py -m gaussian_head.raw.registration "$run\capture" `
+& $py -m gaussian_head_actor.raw.registration "$run\capture" `
     --driver "$poses\tracks.npz" --output "$run\registered-upper.json"
 if ($LASTEXITCODE) { throw "Registration manifest failed" }
 ```

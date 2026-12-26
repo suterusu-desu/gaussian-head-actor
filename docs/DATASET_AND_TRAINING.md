@@ -47,7 +47,7 @@ Use `"frames_dir": "frames"` instead of `"frames_file": "frames.npy"` if storing
 ### Converting from COLMAP / Multi-View Rigs
 
 1. Convert world units to millimetres and align the canonical head mesh to head-local capture mm (`+X` subject left, `+Y` downward, `-Z` anterior, origin near `(0, mid_eye_y, head_z)`).
-2. If you already have an aligned subject rest mesh in capture mm alongside GNM meters, call `gaussian_head.fit.compute_gnm_similarity_alignment(V_gnm_m, V_cap_mm)` and `cap_cam_to_gnm_w2c(W_cap, scale_mm, R_orth, t_cap)` to convert between frames with sub-millimetre precision.
+2. If you already have an aligned subject rest mesh in capture mm alongside GNM meters, call `gaussian_head_actor.fit.compute_gnm_similarity_alignment(V_gnm_m, V_cap_mm)` and `cap_cam_to_gnm_w2c(W_cap, scale_mm, R_orth, t_cap)` to convert between frames with sub-millimetre precision.
 3. Reserve at least 10% of neutral orbit views and 10% of dynamic frames with `is_val = True` (preferably contiguous held-out sequences or held-out oblique camera angles).
 
 ## 2. Installing Dependencies
@@ -164,7 +164,7 @@ gaussian-head-actor studio ./my-head \
   --checkpoint response
 ```
 
-## 4. Full 10-Stage Volumetric Training Workflow (`gaussian_head.volumetric.train`)
+## 4. Full 10-Stage Volumetric Training Workflow (`gaussian_head_actor.volumetric.train`)
 
 For a registered volumetric actor use the [native training guide](VOLUMETRIC_TRAINING.md) and [replay checks](RETENTION.md). The following table maps the research stages to library functions. Individual functions may require actor-specific calibration inputs and a trained parent. The small example above does not produce all of those inputs.
 

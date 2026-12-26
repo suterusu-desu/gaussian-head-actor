@@ -27,7 +27,7 @@ $recording = "$work\recordings\up-diagonal.mp4"
 $model = "$work\face_landmarks_detector.tflite"
 $out = "$run\measured-gaze"
 
-& $py -m gaussian_head.volumetric.ocular.gaze `
+& $py -m gaussian_head_actor.volumetric.ocular.gaze `
     --actor $actor --capture $capture --recording $recording `
     --mesh-tflite $model --train-end 60 --chief-ray --output $out
 if ($LASTEXITCODE) { throw "Gaze fit failed" }
@@ -51,7 +51,7 @@ Use the version 3 result above if the brow lifts excessively or bright flecks ap
 ```powershell
 $priorEyes = $result
 $brow = "$run\measured-brow"
-& $py -m gaussian_head.volumetric.ocular.brow `
+& $py -m gaussian_head_actor.volumetric.ocular.brow `
     --actor $priorEyes --capture $capture --recording $recording `
     --mesh-tflite $model --train-end 60 --output $brow
 if ($LASTEXITCODE) { throw "Brow fit failed" }
@@ -79,9 +79,9 @@ Use the render environment on a CUDA machine. Test the same input actor and the 
 
 foreach ($pair in @(@($actor, "before"), @($result, "after"))) {
     $folder = "$out\witness-$($pair[1])"
-    & $py -m gaussian_head.volumetric.witness render $pair[0] $capture $folder
+    & $py -m gaussian_head_actor.volumetric.witness render $pair[0] $capture $folder
     if ($LASTEXITCODE) { throw "Witness render failed" }
-    & $py -m gaussian_head.volumetric.witness film $folder "$run\raw.json" "$folder.mp4"
+    & $py -m gaussian_head_actor.volumetric.witness film $folder "$run\raw.json" "$folder.mp4"
     if ($LASTEXITCODE) { throw "Witness film failed" }
 }
 ```

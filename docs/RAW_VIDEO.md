@@ -138,8 +138,8 @@ multiple copies of decoded video, dense fields and training checkpoints.
 Allow hours for the full optimization. Training runs on the local machine.
 
 ```powershell
-python -m gaussian_head.raw ../private/footage.json --out ../private/build --gnm-python ../prediction/Scripts/python.exe
-python -m gaussian_head.volumetric.train inspect ../private/build/capture.json
+python -m gaussian_head_actor.raw ../private/footage.json --out ../private/build --gnm-python ../prediction/Scripts/python.exe
+python -m gaussian_head_actor.volumetric.train inspect ../private/build/capture.json
 gaussian-head-actor volumetric-studio ../private/build/final/actor.json --tracks ../private/build/playback/playback.json
 ```
 
@@ -249,8 +249,8 @@ actor as a control and inspect closure, wet margins and reflections at
 oblique views. To test a previous combined actor, run in its build directory
 
 ```sh
-python -m gaussian_head.raw.eye_motion final/actor.json capture.json --out trial
-python -m gaussian_head.raw.playback trial/actor.json capture.json --out trial-playback
+python -m gaussian_head_actor.raw.eye_motion final/actor.json capture.json --out trial
+python -m gaussian_head_actor.raw.playback trial/actor.json capture.json --out trial-playback
 ```
 
 This requires the matching combination receipt alongside the input actor.
@@ -265,15 +265,15 @@ first command in place of the regular parent stage and the second once
 binding has completed. Continue at `tables`.
 
 ```powershell
-& $py -m gaussian_head.raw $manifest --gnm-python $pred --out $run --start parent --through parent --parent-pass binding
-& $py -m gaussian_head.raw $manifest --gnm-python $pred --out $run --start parent --through parent --parent-pass expression
+& $py -m gaussian_head_actor.raw $manifest --gnm-python $pred --out $run --start parent --through parent --parent-pass binding
+& $py -m gaussian_head_actor.raw $manifest --gnm-python $pred --out $run --start parent --through parent --parent-pass expression
 ```
 
 Check that the parent still shows the same person before training further.
 PSNR, SSIM and LPIPS do not notice a jaw that is 3% too wide.
 
 ```powershell
-& $py -m gaussian_head.raw.identity "$run\actor.json" "$run\capture" "$run\field\stage2.pt" --mesh-tflite "$work\face_landmarks_detector.tflite" --out "$run\identity"
+& $py -m gaussian_head_actor.raw.identity "$run\actor.json" "$run\capture" "$run\field\stage2.pt" --mesh-tflite "$work\face_landmarks_detector.tflite" --out "$run\identity"
 ```
 
 It fails when calm frames move the face by more than 1 mm on average, when
@@ -290,7 +290,7 @@ Continue at `controls` after `cervical`.
 
 ```powershell
 foreach ($pass in 'articulate','dental','lens','light','surface','strain','jaw','cervical') {
-    & $py -m gaussian_head.raw $manifest --gnm-python $pred --out $run --start appearance --through appearance --appearance-pass $pass
+    & $py -m gaussian_head_actor.raw $manifest --gnm-python $pred --out $run --start appearance --through appearance --appearance-pass $pass
     if ($LASTEXITCODE) { throw "Appearance failed during $pass" }
 }
 ```
@@ -307,7 +307,7 @@ The oral and [ocular calibration](ocular.md) steps use the CPU on the primary el
 Adding high or lateral gaze studies uses CUDA for the additional camera renders.
 
 ```powershell
-& $py -m gaussian_head.raw.specialize $run
+& $py -m gaussian_head_actor.raw.specialize $run
 & $gh volumetric-studio "$run\specialized\actor.json" --tracks "$run\capture.json"
 ```
 
@@ -335,11 +335,11 @@ Keep the original set of flags and paths on resumption.
 
 ```powershell
 $extra = Join-Path $work 'studies'
-& $py -m gaussian_head.raw.sweeps $run --gnm-python $pred `
+& $py -m gaussian_head_actor.raw.sweeps $run --gnm-python $pred `
     --laugh "$extra\laugh.mp4" --high "$extra\high.mp4" --temple "$extra\temple.mp4" `
     --corners "$extra\corners.mp4" --joy "$extra\joy.mp4" `
     --arch "$extra\arch.mp4" --arch-side "$extra\arch-side.mp4"
-& $py -m gaussian_head.raw.specialize $run --sweeps
+& $py -m gaussian_head_actor.raw.specialize $run --sweeps
 & $gh volumetric-studio "$run\specialized-sweeps\actor.json"
 ```
 

@@ -22,7 +22,7 @@ Choose a fresh private output directory outside the repository. This PowerShell 
 $env:CUDA_VISIBLE_DEVICES = '-1'
 $env:OMP_NUM_THREADS = '2'
 $env:OPENBLAS_NUM_THREADS = '2'
-python -B -m gaussian_head.volumetric.oral_field `
+python -B -m gaussian_head_actor.volumetric.oral_field `
     --actor D:\work\final\actor.json `
     --capture D:\work\capture.json `
     --footage D:\work\raw.json `
@@ -50,10 +50,10 @@ Add the following key inside the existing `calibration` object of a new actor ma
 Build a fresh bundle from the updated source manifest if distributing a hash-locked actor. The normal bundler includes explicit calibration files in its inventory.
 
 ```powershell
-python -m gaussian_head.volumetric.bundle D:\work\final\actor-with-oral.json --out D:\work\bundle-with-oral
+python -m gaussian_head_actor.volumetric.bundle D:\work\final\actor-with-oral.json --out D:\work\bundle-with-oral
 ```
 
-`VolumetricStage` installs the field before live acceleration and graph capture. An omitted key keeps the previous behavior. The material hook outputs the same native position, covariance, opacity and RGB tensor shapes. The jaw correction affects independent controls. Direct registered expressions retain their original GNM vectors. For an isolated comparison on an unconfigured stage constructed with `graph=False`, call `gaussian_head.volumetric.oral_field.install(stage, path, jaw=False)` for material only or pass `material=False` for jaw only. Install once before capturing the stage.
+`VolumetricStage` installs the field before live acceleration and graph capture. An omitted key keeps the previous behavior. The material hook outputs the same native position, covariance, opacity and RGB tensor shapes. The jaw correction affects independent controls. Direct registered expressions retain their original GNM vectors. For an isolated comparison on an unconfigured stage constructed with `graph=False`, call `gaussian_head_actor.volumetric.oral_field.install(stage, path, jaw=False)` for material only or pass `material=False` for jaw only. Install once before capturing the stage.
 
 ## Review
 

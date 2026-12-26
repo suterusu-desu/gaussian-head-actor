@@ -9,6 +9,8 @@ import importlib.util
 import sys
 import types
 
+import gaussian_head_actor as _target
+
 
 class _AliasModule(types.ModuleType):
     """Lightweight alias module forwarding attribute lookup/mutation without mutating target.__spec__."""
@@ -55,11 +57,30 @@ class _AliasFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         spec = importlib.util.find_spec(target_name)
         if spec is None:
             return None
-        return importlib.machinery.ModuleSpec(
+        alias = importlib.machinery.ModuleSpec(
             fullname,
             self,
+            origin=spec.origin,
             is_package=spec.submodule_search_locations is not None,
         )
+        alias.has_location = spec.has_location
+        return alias
+
+    def _target_loader(self, fullname):
+        name = "gaussian_head_actor." + fullname[len(self.PREFIX) :]
+        spec = importlib.util.find_spec(name)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot load {name}", name=name)
+        return name, spec.loader
+
+    def get_code(self, fullname):
+        """Support runpy and -m without importing the target module twice."""
+        name, loader = self._target_loader(fullname)
+        return loader.get_code(name)
+
+    def get_source(self, fullname):
+        name, loader = self._target_loader(fullname)
+        return loader.get_source(name)
 
     def create_module(self, spec):
         target_name = "gaussian_head_actor." + spec.name[len(self.PREFIX) :]
@@ -73,7 +94,6 @@ class _AliasFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 if not any(isinstance(f, _AliasFinder) for f in sys.meta_path):
     sys.meta_path.insert(0, _AliasFinder())
 
-import gaussian_head_actor as _target
 
 __all__: list[str] = list(getattr(_target, "__all__", ()))
 

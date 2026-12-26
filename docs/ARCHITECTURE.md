@@ -81,9 +81,9 @@ This document specifies the coordinate conventions, mathematical deformation pip
 3. **Dental-arch SE(3) rigidity gate (`audit_arch_rigidity`):** Measures max non-rigid Procrustes residual (`mm`) across teeth + gums under wide jaw opening (default limit: `<= 0.05 mm`).
 4. **Rendered uncropped `6×` difference plates (`verify --render`):** Renders actual frontal & oblique rest/blink/jaw PNGs plus `6×` amplified rest-vs-peak difference strips (`reports/verify_plates/`) and writes a machine-readable `reports/verify_receipt.json`.
 
-## 5. Full Volumetric Production Runtime (`gaussian_head.volumetric`)
+## 5. Full Volumetric Production Runtime (`gaussian_head_actor.volumetric`)
 
-For full-scale (~725k-Gaussian) production reconstructions, `gaussian_head.volumetric` provides the complete modular runtime and NVRTC/CUDA-Graph acceleration stack configured strictly through external JSON (`AssetContext.from_json`):
+For full-scale (~725k-Gaussian) production reconstructions, `gaussian_head_actor.volumetric` provides the complete modular runtime and NVRTC/CUDA-Graph acceleration stack configured strictly through external JSON (`AssetContext.from_json`):
 
 1. **External Asset Resolution (`volumetric/context.py`):** Resolves `checkpoint`, `actions`, `rest_field`, `stage2`, `gnm_model`, `subject`, `rest_mesh`, `landmarks`, `openxr_map`, `vertex_groups_dir`, `gsplat_cuda_dir`, and all calibration `.npz` archives strictly outside Git, verifying SHA-256 data digests when `verify_data_hashes = true`.
 2. **Transport & Presentation (`volumetric/material.py`):** Full 3×3 covariance polar transport + 24-NN ridge-affine `Footprint` integration (with optional leverage conditioning), luminance-neutral static `PART_HAIR` SH3 overrides, and bust pedestal fade (`portrait(mode=1..3)`).

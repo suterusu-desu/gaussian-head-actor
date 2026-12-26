@@ -56,8 +56,8 @@ foreach ($clip in $clips) {
 Run the [ordinary reconstruction](WALKTHROUGH.md#4-reconstruct-the-actor) from the repository. Allow extra disk space for native RGB and time for CPU landmark and pose inference. With a study manifest, the runner adds `supplement` after `prediction`, which measures the resting face that every registration needs. To run or resume that stage separately, use a run directory with completed predictions.
 
 ```powershell
-& $py -m gaussian_head.raw $manifest --out $run --gnm-python $pred --start supplement --through supplement
-& $py -m gaussian_head.raw $manifest --out $run --gnm-python $pred --start contact
+& $py -m gaussian_head_actor.raw $manifest --out $run --gnm-python $pred --start supplement --through supplement
+& $py -m gaussian_head_actor.raw $manifest --out $run --gnm-python $pred --start contact
 ```
 
 Check `supplement/manifest.json` for train, held and rejected counts. Each clip's `registration.npz` maps the sampled rows back to the original frame numbers in `f`. Keep the original files and their paths intact. The subject, rest geometry, source, registrations and RGB are verified on reuse. A different guide, camera set or source needs a new run.
@@ -98,7 +98,7 @@ Fit [the direct adapter](performance-controls.md#drive-a-head-from-another-perfo
 Use an empty destination beside a completed density stage. The default path stays unchanged.
 
 ```powershell
-& $py -m gaussian_head.volumetric.train refine "$run/actor.json" "$run/registered.json" --parent "$run/response/response.pt" --dense-dir "$run/dense" --supplement-root "$run" --shared-skin --out "$run/shared-refined"
+& $py -m gaussian_head_actor.volumetric.train refine "$run/actor.json" "$run/registered.json" --parent "$run/response/response.pt" --dense-dir "$run/dense" --supplement-root "$run" --shared-skin --out "$run/shared-refined"
 if ($LASTEXITCODE) { throw "Refine failed" }
 ```
 
@@ -108,8 +108,8 @@ To evaluate the optional GNM crown shell, first check snarl closure with the ori
 
 ```python
 import torch
-from gaussian_head.volumetric.crown_shell import CrownShell
-from gaussian_head.volumetric.loader import restore_volumetric_model
+from gaussian_head_actor.volumetric.crown_shell import CrownShell
+from gaussian_head_actor.volumetric.loader import restore_volumetric_model
 
 with torch.no_grad():
     net = restore_volumetric_model(ctx).eval()
@@ -127,9 +127,9 @@ with torch.no_grad():
 For a run with labeled open, snarl and twist studies, export clean training observations from the registered source after refine. Complete torso registration and the capture manifest before starting appearance. Choose a fresh output directory.
 
 ```powershell
-& $py -m gaussian_head.volumetric.train.appearance_views "$run" "$run/appearance-views"
+& $py -m gaussian_head_actor.volumetric.train.appearance_views "$run" "$run/appearance-views"
 if ($LASTEXITCODE) { throw "Study export failed" }
-& $py -m gaussian_head.raw.appearance "$run/actor.json" "$run/capture.json" --rest "$run/dense/rest.pt" --parent "$run/refined/response.pt" --views "$run/appearance-views" --out "$run/finish"
+& $py -m gaussian_head_actor.raw.appearance "$run/actor.json" "$run/capture.json" --rest "$run/dense/rest.pt" --parent "$run/refined/response.pt" --views "$run/appearance-views" --out "$run/finish"
 if ($LASTEXITCODE) { throw "Appearance fit failed" }
 ```
 
@@ -156,9 +156,9 @@ $actor = "$run\final\actor.json"
 $registered = "$run\capture.json"
 $scratch = "$run\skin-measurements"
 $variant = "$run\skin-calibrated"
-& $py -m gaussian_head.raw.skin_support gather $actor $registered $scratch
+& $py -m gaussian_head_actor.raw.skin_support gather $actor $registered $scratch
 if ($LASTEXITCODE) { throw "Skin measurement failed" }
-& $py -m gaussian_head.raw.skin_support fit $actor $registered $scratch --out $variant
+& $py -m gaussian_head_actor.raw.skin_support fit $actor $registered $scratch --out $variant
 if ($LASTEXITCODE) { throw "Skin fit failed" }
 & $gh volumetric-studio "$variant\actor.json" --tracks $registered --whole-head
 ```
@@ -179,7 +179,7 @@ Run this CPU step on a completed full-head actor with the independently controll
 
 ```powershell
 $motion = "$run\motion"
-& $py -m gaussian_head.raw.signed_motion "$variant\actor.json" $registered --out $motion --grin --release --cheek --blink
+& $py -m gaussian_head_actor.raw.signed_motion "$variant\actor.json" $registered --out $motion --grin --release --cheek --blink
 if ($LASTEXITCODE) { throw "Motion calibration failed" }
 & $gh volumetric-studio "$motion\actor.json" --tracks $registered --whole-head
 ```
@@ -205,7 +205,7 @@ This CPU pass needs separate angular holds of a smile and an open vowel. Check t
 
 ```powershell
 $mouth = "$run\measured-oral"
-& $py -m gaussian_head.raw.measured_oral --actor "$motion\actor.json" --capture $registered --footage "$run\raw.json" --dense "$run\dense" --out $mouth
+& $py -m gaussian_head_actor.raw.measured_oral --actor "$motion\actor.json" --capture $registered --footage "$run\raw.json" --dense "$run\dense" --out $mouth
 if ($LASTEXITCODE) { throw "Oral calibration failed" }
 & $gh volumetric-studio "$mouth\actor.json" --tracks $registered --whole-head
 ```
@@ -219,10 +219,10 @@ If a dark rim follows the chin against a light background, inspect the complete 
 ```powershell
 $chin = "$run\chin"
 $inputActor = "$mouth\actor.json"
-& $py -m gaussian_head.raw.mandible prepare $inputActor --out $chin --capture $registered --footage "$run\raw.json"
+& $py -m gaussian_head_actor.raw.mandible prepare $inputActor --out $chin --capture $registered --footage "$run\raw.json"
 if ($LASTEXITCODE) { throw "Chin observation preparation failed" }
 foreach ($step in @("contours", "fit", "evidence", "finish")) {
-    & $py -m gaussian_head.raw.mandible $step $inputActor --out $chin
+    & $py -m gaussian_head_actor.raw.mandible $step $inputActor --out $chin
     if ($LASTEXITCODE) { throw "Chin calibration failed at $step" }
 }
 & $gh volumetric-studio "$chin\actor.json" --tracks $registered --whole-head
@@ -236,11 +236,11 @@ This optional pass addresses opaque sheets extending into the background. It nee
 
 ```powershell
 $current = "$chin\actor.json"
-& $py -m gaussian_head.raw.silhouette $run prepare
+& $py -m gaussian_head_actor.raw.silhouette $run prepare
 if ($LASTEXITCODE) { throw "Silhouette observations failed" }
-& $py -m gaussian_head.raw.silhouette $run solve
+& $py -m gaussian_head_actor.raw.silhouette $run solve
 if ($LASTEXITCODE) { throw "Silhouette solve failed" }
-& $py -m gaussian_head.raw.silhouette $run bind --actor $current --out "$run\contour-actor.json"
+& $py -m gaussian_head_actor.raw.silhouette $run bind --actor $current --out "$run\contour-actor.json"
 if ($LASTEXITCODE) { throw "Silhouette binding failed" }
 $current = "$run\contour-actor.json"
 ```
@@ -250,16 +250,16 @@ $current = "$run\contour-actor.json"
 Keep the original chin observation folder. These passes expect the same upstream actor files that produced those observations. Additional calibration entries may be added between passes. For example, changing the tooth model after the chin fit requires a fresh chin fit. If you skipped the silhouette pass, set `$current = "$chin\actor.json"` first.
 
 ```powershell
-& $py -m gaussian_head.raw.mandible.strain $current --capture $registered --out "$run\chin-strain"
+& $py -m gaussian_head_actor.raw.mandible.strain $current --capture $registered --out "$run\chin-strain"
 if ($LASTEXITCODE) { throw "Chin strain fit failed" }
 $current = "$run\chin-strain\actor.json"
 foreach ($step in @("shape", "light", "finish")) {
-    & $py -m gaussian_head.raw.mandible.profile $step $current --observations $chin --out "$run\profile"
+    & $py -m gaussian_head_actor.raw.mandible.profile $step $current --observations $chin --out "$run\profile"
     if ($LASTEXITCODE) { throw "Facial profile fit failed at $step" }
 }
 $current = "$run\profile\actor.json"
 foreach ($step in @("prepare", "fit", "light", "finish")) {
-    & $py -m gaussian_head.raw.mandible.throat $step $current --observations $chin --out "$run\throat"
+    & $py -m gaussian_head_actor.raw.mandible.throat $step $current --observations $chin --out "$run\throat"
     if ($LASTEXITCODE) { throw "Throat calibration failed at $step" }
 }
 $current = "$run\throat\actor.json"
@@ -275,13 +275,13 @@ Check both profiles during a pause, smile, wide opening and return. Include the 
 For the combined variant, follow the sequence above with all four motion switches, the [chief-ray gaze fit](measured-gaze.md), and `--opposed` on the oral fit. Substitute the output of the gaze fit for the motion actor at the oral step. Keep the exact same diagonal study, detector and exclusive training boundary when fitting the brow. In the example below, `$recording` and `$model` refer to the files used in measured gaze. `$current` starts at the throat actor. All remaining fitting steps run on CPU.
 
 ```powershell
-& $py -m gaussian_head.raw.sagittal install $current --out "$run\sagittal"
+& $py -m gaussian_head_actor.raw.sagittal install $current --out "$run\sagittal"
 if ($LASTEXITCODE) { throw "Chin and throat controls failed" }
-& $py -m gaussian_head.volumetric.ocular.brow --actor "$run\sagittal\actor.json" `
+& $py -m gaussian_head_actor.volumetric.ocular.brow --actor "$run\sagittal\actor.json" `
     --capture $registered --recording $recording --mesh-tflite $model `
     --train-end 60 --output "$run\brow"
 if ($LASTEXITCODE) { throw "Brow calibration failed" }
-& $py -m gaussian_head.raw.measured_oral.fold --actor "$run\brow\actor.json" `
+& $py -m gaussian_head_actor.raw.measured_oral.fold --actor "$run\brow\actor.json" `
     --capture $registered --footage "$run\raw.json" --out "$run\fold"
 if ($LASTEXITCODE) { throw "Mouth fold calibration failed" }
 $current = "$run\fold\actor.json"
@@ -295,7 +295,7 @@ The [fold pass](measured-oral.md#protect-the-inner-fold-in-an-open-smile) needs 
 Turn a fixed expression through a full arc on both dark and light backgrounds. A silhouette fit can compensate for less opacity on one background by increasing the brightness of a strand in every direction. A few strands may briefly light up as they pass the cheek. If this occurs, try this optional CPU step after the silhouette fit and before packaging.
 
 ```powershell
-& $py -m gaussian_head.raw.strand_radiance --actor $current --out "$run\strand"
+& $py -m gaussian_head_actor.raw.strand_radiance --actor $current --out "$run\strand"
 if ($LASTEXITCODE) { throw "Strand radiance calibration failed" }
 & $gh volumetric-studio "$run\strand\actor.json" --tracks $registered --whole-head
 ```
@@ -318,10 +318,10 @@ Here `$pred`, `$py`, `$gh`, `$work` and `$run` come from [setup](WALKTHROUGH.md#
 $clip = "$work\brows.mp4"
 $tracks = "$run\brows.npz"
 $variant = "$run\upper"
-& $pred -m gaussian_head.raw.upper_motion track --clip $clip --capture "$run\capture" `
+& $pred -m gaussian_head_actor.raw.upper_motion track --clip $clip --capture "$run\capture" `
     --tracks $tracks --threads 5
 if ($LASTEXITCODE) { throw "Brow tracking failed" }
-& $py -m gaussian_head.raw.upper_motion fit --actor $current --clip $clip `
+& $py -m gaussian_head_actor.raw.upper_motion fit --actor $current --clip $clip `
     --capture "$run\capture" --tracks $tracks --focal 3092 `
     --lift 48 98 --press 151 205 --out $variant
 if ($LASTEXITCODE) { throw "Upper-face calibration failed" }
@@ -351,7 +351,7 @@ Use the render environment on CPU. Choose an unpackaged actor or a verified bund
   {"name":"gaze_blink","actor":{"gaze_x":24.0,"gaze_y":16.0,"blink":1.0}}
 ]
 '@ | Set-Content -Encoding ascii "$run\poses.json"
-& $py -m gaussian_head.volumetric.pose_guide $current "$run\poses.json" --out "$run\pose-guide"
+& $py -m gaussian_head_actor.volumetric.pose_guide $current "$run\poses.json" --out "$run\pose-guide"
 if ($LASTEXITCODE) { throw "Pose guide export failed" }
 ```
 
@@ -374,7 +374,7 @@ For a downstream surface fit, [ray_depth.py](../gaussian_head/volumetric/ray_dep
 Use the stage in its measured pose, with presentation fade disabled. Here `field` is the tuple from `stage.net.field(...)[0]`, `W` and `K` are the exact camera tensors, and `skin` holds one tissue weight per Gaussian on the same device.
 
 ```python
-from gaussian_head.volumetric import ray_depth
+from gaussian_head_actor.volumetric import ray_depth
 
 x, cov, opacity, color = field
 extra = ray_depth.features(x, cov, W, K, stage.A.eps, skin)

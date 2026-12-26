@@ -8,7 +8,7 @@ Use a directional volumetric actor with its fitted rigid dental arches and cover
 
 ```powershell
 $env:CUDA_VISIBLE_DEVICES = "-1"
-python -m gaussian_head.raw.joy --actor actor.json --capture capture.json --sweep sweeps/joy --landmarks face_landmarks_detector.tflite --output effort.npz
+python -m gaussian_head_actor.raw.joy --actor actor.json --capture capture.json --sweep sweeps/joy --landmarks face_landmarks_detector.tflite --output effort.npz
 ```
 
 The registered capture supplies the existing actor's jaw poses. Its check rows stay out of the solve. The supplemental sweep needs a neutral hold followed by a broad open laugh, with visible upper and lower teeth. Save a second repetition for evaluation. Use the same landmark topology, pinhole convention and face detector as in the original calibration.
@@ -33,7 +33,7 @@ An optional `--stop 131` specifies the exclusive end of the development prefix. 
 Add `"joint_effort": "effort.npz"` to the existing `calibration` object. Relative paths resolve under `asset_root`. Package a fresh bundle if using asset hashes. Keep the actor, observations and archive private. Repeat the calibration after changing the rest field, actions or oral archive.
 
 ```python
-from gaussian_head.volumetric.stage import VolumetricStage
+from gaussian_head_actor.volumetric.stage import VolumetricStage
 
 stage = VolumetricStage("actor-with-effort.json")
 rgb = stage.draw(dict(jaw=1.0, smile=1.0, joy=0.9, squint=0.7, nose=0.55))

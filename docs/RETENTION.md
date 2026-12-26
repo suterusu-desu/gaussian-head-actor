@@ -47,7 +47,7 @@ Optional finishes depend on the same part ordering, units and reference geometry
 List the calibration files explicitly before bundling. The command copies data archives to a new private folder, checks the copies, and records hashes for the local GNM model and fitter vertex groups. Licensed model files, compiled CUDA extensions, code, source RGB and track sequences stay separate. A bundle can still contain identifiable likeness data. Keep it private.
 
 ~~~powershell
-python -m gaussian_head.volumetric.bundle ../private/runtime.json --out ../private/approved
+python -m gaussian_head_actor.volumetric.bundle ../private/runtime.json --out ../private/approved
 $env:GAUSSIAN_HEAD_GNM_MODEL = "D:/models/v4_0/gnm_head.npz"
 $env:GAUSSIAN_HEAD_VERTEX_GROUPS = "D:/models/v4_0/vertex_groups"
 gaussian-head-actor volumetric-studio ../private/approved/actor.json --test --out ../private/qt-check
@@ -61,9 +61,9 @@ Use the registered [capture descriptor](VOLUMETRIC_TRAINING.md). A matched view 
 
 ~~~powershell
 gaussian-head-actor volumetric-replay ../private/approved/actor.json ../private/capture.json --out ../private/native --reference ../private/reference.npy
-python -m gaussian_head.volumetric.review compare ../private/capture.json ../private/native --out ../private/movies
+python -m gaussian_head_actor.volumetric.review compare ../private/capture.json ../private/native --out ../private/movies
 gaussian-head-actor volumetric-verify ../private/approved/actor.json --out ../private/fixed
-python -m gaussian_head.volumetric.review controls ../private/approved/actor.json --out ../private/free
+python -m gaussian_head_actor.volumetric.review controls ../private/approved/actor.json --out ../private/free
 ~~~
 
 - The optional reference is an independently rendered uint8 array of shape `(N,720,720,3)`, in the order dynamic takes, sampled stereo sets, neutral orbit. Replay writes `rgb.npy` and `report.json` in a new directory. The default tolerance is zero and failed parity returns status 2. Inspect the camera and drive inputs before changing tolerance.

@@ -13,7 +13,7 @@ choose a new private output directory.
 
 ```powershell
 $actor = ".\specialized\after-oral.json"
-python -m gaussian_head.volumetric.ocular --actor $actor --capture .\capture.json --output .\eyes-primary --device cpu
+python -m gaussian_head_actor.volumetric.ocular --actor $actor --capture .\capture.json --output .\eyes-primary --device cpu
 ```
 
 The CPU fits corneal photometry and lid support using the registered training rows.
@@ -25,7 +25,7 @@ Use a registered `high` or `temple` sweep from the same reconstruction. Leave a
 CUDA device visible to the renderer.
 
 ```powershell
-python -m gaussian_head.volumetric.ocular --actor $actor --capture .\capture.json --output .\eyes-angular --sweeps .\sweeps
+python -m gaussian_head_actor.volumetric.ocular --actor $actor --capture .\capture.json --output .\eyes-angular --sweeps .\sweeps
 ```
 
 The CPU checks registration, excludes duplicate and reserved views, fits primary
@@ -41,12 +41,12 @@ Use `--extract-device cuda:1` to choose a different visible device. With sweeps,
 
 ## Shared GPU
 
-Both this command and `python -m gaussian_head.raw.specialize` accept
+Both this command and `python -m gaussian_head_actor.raw.specialize` accept
 `--extract-wrapper-json` followed by a JSON array of command arguments. For example,
 `["gpu-run","--"]` launches the following command only for the render step.
 
 ```text
-gpu-run -- <python> -m gaussian_head.volumetric.ocular.extract --request <private request.json>
+gpu-run -- <python> -m gaussian_head_actor.volumetric.ocular.extract --request <private request.json>
 ```
 
 Supply your own wrapper that forwards the appended argument list, waits for the child,

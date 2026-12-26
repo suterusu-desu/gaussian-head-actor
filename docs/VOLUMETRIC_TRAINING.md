@@ -7,11 +7,11 @@ checkpoints and any derived renders outside the repository.
 
 ## Register fitted performances
 
-Use `python -m gaussian_head.volumetric.train register` to refine a calibrated 383-D driver. This stage takes five dynamic takes and four held view sets. Its output is a new `tracks.npz` containing expressions, gaze and cameras. The intermediate passes also store projected feature tracks. To evaluate the result, set `driver` in a **copy** of the capture descriptor to the new archive path.
+Use `python -m gaussian_head_actor.volumetric.train register` to refine a calibrated 383-D driver. This stage takes five dynamic takes and four held view sets. Its output is a new `tracks.npz` containing expressions, gaze and cameras. The intermediate passes also store projected feature tracks. To evaluate the result, set `driver` in a **copy** of the capture descriptor to the new archive path.
 
 ~~~sh
 gaussian-head-actor fit project --capture take5 --subject-basis neutral.npz
-python -m gaussian_head.volumetric.train register actor.json capture.json --render-driver mobile/driver.npz --flow mobile-residual.npy --prediction 5 take5/gnm_v4_fits.npz --out registered
+python -m gaussian_head_actor.volumetric.train register actor.json capture.json --render-driver mobile/driver.npz --flow mobile-residual.npy --prediction 5 take5/gnm_v4_fits.npz --out registered
 ~~~
 
 The first line uses [GNM Prediction](DATASET_AND_TRAINING.md) with a calibrated subject and cameras. The second line starts optimization for take 5 with its deployed `expr` and `gaze_deg`. Specify `--prediction` once per replacement take using one-based numbering. Omit it to start from the input driver. Check subject, lens, camera coordinates, frame order and take boundaries before swapping seeds. A matching frame count alone cannot establish alignment.
@@ -29,8 +29,8 @@ The calibrated path expects a neutral lead-in of five frames per take, aligned s
 ## Continue a complete actor
 
 ```sh
-python -m gaussian_head.volumetric.train inspect capture.json
-python -m gaussian_head.volumetric.train fit actor.json capture.json --out candidate
+python -m gaussian_head_actor.volumetric.train inspect capture.json
+python -m gaussian_head_actor.volumetric.train fit actor.json capture.json --out candidate
 ```
 
 `actor.json` is the same external `AssetContext` used for playback. It needs the
@@ -68,8 +68,8 @@ Refined model on the same topology and adds rigid dental arches and motion
 continuity. The default schedules are 4,600 and 7,200 optimizer steps.
 
 ```sh
-python -m gaussian_head.volumetric.train response actor.json capture.json --out initial
-python -m gaussian_head.volumetric.train refine actor.json capture.json --parent initial/response.pt --out refined
+python -m gaussian_head_actor.volumetric.train response actor.json capture.json --out initial
+python -m gaussian_head_actor.volumetric.train refine actor.json capture.json --parent initial/response.pt --out refined
 ```
 
 These are intermediate models. Inspect them with `restore_volumetric_model`
@@ -88,10 +88,10 @@ opacity and full SH coefficients. This option is also required when calling
 `seed_canonical`, `train_canonical_rest` or `recombine_mobile_rest` directly.
 
 ```sh
-python -m gaussian_head.volumetric.train rest actor.json capture.json --out neutral
-python -m gaussian_head.volumetric.train response actor.json capture.json --rest neutral/mobile/rest.pt --rest-tag mobile --out mobile-fit
-python -m gaussian_head.volumetric.train density actor.json capture.json --rest neutral/mobile/rest.pt --parent mobile-fit/response.pt --out grown
-python -m gaussian_head.volumetric.train refine actor.json capture.json --rest neutral/mobile/rest.pt --parent mobile-fit/response.pt --dense-dir grown --out dense-fit
+python -m gaussian_head_actor.volumetric.train rest actor.json capture.json --out neutral
+python -m gaussian_head_actor.volumetric.train response actor.json capture.json --rest neutral/mobile/rest.pt --rest-tag mobile --out mobile-fit
+python -m gaussian_head_actor.volumetric.train density actor.json capture.json --rest neutral/mobile/rest.pt --parent mobile-fit/response.pt --out grown
+python -m gaussian_head_actor.volumetric.train refine actor.json capture.json --rest neutral/mobile/rest.pt --parent mobile-fit/response.pt --dense-dir grown --out dense-fit
 ```
 
 1. `rest` fits the canonical field on neutral training views, uses compositing
@@ -168,7 +168,7 @@ with the other optics dependencies. `mentalis_surface` is mounted for jaw
 training when available. Pass `torso=cap.torso` to `train_cervical` or provide
 its calibrated torso and shoulder archives. The standalone
 `calibrate_actor_controls` utility supplies the initial control vectors.
-`gaussian_head.raw.controls` adds the actor's learned brow, eyelid,
+`gaussian_head_actor.raw.controls` adds the actor's learned brow, eyelid,
 cheek, jaw and lip interactions. Use the resulting archives only with the
 matching trained checkpoint.
 

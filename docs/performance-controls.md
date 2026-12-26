@@ -12,7 +12,7 @@ Fit one map on the registered destination run. It uses the core training split a
 
 ```python
 from pathlib import Path
-from gaussian_head.volumetric.direct import DirectDrive
+from gaussian_head_actor.volumetric.direct import DirectDrive
 
 root = Path("my-run")
 adapter = DirectDrive.fit(root)
@@ -38,7 +38,7 @@ Run this on CPU after fitting multiview skin support. The actor and `capture.jso
 $registered = "$run\capture.json"
 $variant = "$run\skin-calibrated"
 $motion = "$run\motion"
-& $py -m gaussian_head.raw.signed_motion "$variant\actor.json" $registered --out $motion --grin --release --blink --cheek
+& $py -m gaussian_head_actor.raw.signed_motion "$variant\actor.json" $registered --out $motion --grin --release --blink --cheek
 if ($LASTEXITCODE) { throw "Motion calibration failed" }
 & $gh volumetric-studio "$motion\actor.json" --tracks $registered --whole-head
 ```
@@ -66,7 +66,7 @@ Finish the [lower chin fit](FULL_HEAD.md#lower-chin) first. If matched performan
 $inputActor = "$run\chin\actor.json"
 $doubleLift = $false  # Change only after checking matched views.
 if ($doubleLift) {
-    & $py -m gaussian_head.raw.mandible.strain $inputActor --capture $registered --out "$run\chin-strain"
+    & $py -m gaussian_head_actor.raw.mandible.strain $inputActor --capture $registered --out "$run\chin-strain"
     if ($LASTEXITCODE) { throw "Chin strain fit failed" }
     $inputActor = "$run\chin-strain\actor.json"
 }
@@ -76,7 +76,7 @@ Set `$inputActor` to the latest actor after any further passes. Install the cont
 
 ```powershell
 $travel = "$run\sagittal"
-& $py -m gaussian_head.raw.sagittal install $inputActor --out $travel
+& $py -m gaussian_head_actor.raw.sagittal install $inputActor --out $travel
 if ($LASTEXITCODE) { throw "Chin and throat setup failed" }
 & $gh volumetric-studio "$travel\actor.json" --tracks $registered --whole-head
 ```
@@ -93,7 +93,7 @@ In **Live**, use **Chin and throat**. Values are millimetres in the neutral head
 `VolumetricStage.draw` and `picture` forward these commands. Omitted channels default to zero. Out-of-range and nonfinite inputs are rejected. The stage clears the previous travel packet on every frame without an input.
 
 ```python
-from gaussian_head.volumetric.stage import VolumetricStage
+from gaussian_head_actor.volumetric.stage import VolumetricStage
 
 stage = VolumetricStage(actor_path)  # The actor.json written by install.
 rgb = stage.picture(dict(jaw=0.7, yaw=65, chin_back_mm=3.0), n=1152)
@@ -133,7 +133,7 @@ Set `$shot` to that directory. Replace the sample sensor dimensions with your ow
 
 ```powershell
 $shot = "$run\side"
-& $py -m gaussian_head.raw.sagittal extract "$travel\actor.json" --glr "$shot\glr.npz" --poses "$shot\poses.npz" --size 720 720 --smoothing 1.35 --out "$shot\drive.npz"
+& $py -m gaussian_head_actor.raw.sagittal extract "$travel\actor.json" --glr "$shot\glr.npz" --poses "$shot\poses.npz" --size 720 720 --smoothing 1.35 --out "$shot\drive.npz"
 if ($LASTEXITCODE) { throw "Travel extraction failed" }
 ```
 
@@ -142,7 +142,7 @@ The output records the actor and input hashes, unbounded chin estimate, fitted s
 Replay the packet with the matching expression `e` and gaze `g` from the underlying performance. The output camera may change. Supply `torso=` separately if the original performance has a torso track.
 
 ```python
-from gaussian_head.volumetric.sagittal import CHANNELS
+from gaussian_head_actor.volumetric.sagittal import CHANNELS
 
 with np.load(drive_path, allow_pickle=False) as trace:
     assert tuple(trace["channels"]) == CHANNELS
@@ -175,11 +175,11 @@ Use a completed full-head run with a **720 × 720, 240-frame fourth held study**
 $actor = "$motion\actor.json"  # Or the later calibrated actor from this run
 $obs = "$run\gaze-observations.npz"
 $drive = "$run\gaze-replay.npz"
-& $pred -m gaussian_head.raw.gaze_replay observe "$run\raw.json" --out $obs
+& $pred -m gaussian_head_actor.raw.gaze_replay observe "$run\raw.json" --out $obs
 if ($LASTEXITCODE) { throw "Gaze observation failed" }
-& $py -m gaussian_head.raw.gaze_replay fit $actor --capture "$run\capture.json" --observations $obs --out $drive
+& $py -m gaussian_head_actor.raw.gaze_replay fit $actor --capture "$run\capture.json" --observations $obs --out $drive
 if ($LASTEXITCODE) { throw "Gaze replay fit failed" }
-& $py -m gaussian_head.raw.gaze_replay render $actor --drive $drive --compare --out "$run\gaze-comparison.mp4"
+& $py -m gaussian_head_actor.raw.gaze_replay render $actor --drive $drive --compare --out "$run\gaze-comparison.mp4"
 if ($LASTEXITCODE) { throw "Gaze replay render failed" }
 ```
 

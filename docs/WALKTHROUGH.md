@@ -67,7 +67,7 @@ $google = "google-gnm[predict] @ git+https://github.com/google/GNM.git@6b06df1cf
 uv pip install --python $pred -e "../gaussian-capture" -e ".[gnm-fit]" $google "ai-edge-litert==2.5.0" "backports.strenum==1.2.8"
 uv pip check --python $py
 uv pip check --python $pred
-& $pred -c "from gaussian_head.raw import prediction_fit; from gnm.prediction.predictors import landmarks, gmr; print('Prediction imports OK')"
+& $pred -c "from gaussian_head_actor.raw import prediction_fit; from gnm.prediction.predictors import landmarks, gmr; print('Prediction imports OK')"
 ```
 
 Each Python version needs its own LiteRT binary. Keep native packages from either environment off the other's `PYTHONPATH`. The `backports.strenum` pin avoids an incompatible Python version constraint in 1.3.1.
@@ -84,7 +84,7 @@ If you have a compatible `gsplat_cuda.pyd`, set `$env:GSPLAT_CUDA_DIR` to its co
 ```powershell
 @'
 import torch
-from gaussian_head.volumetric.raster import ensure_gsplat
+from gaussian_head_actor.volumetric.raster import ensure_gsplat
 if not torch.cuda.is_available():
     raise RuntimeError("Install a CUDA build of PyTorch and check the NVIDIA driver")
 rasterize, _ = ensure_gsplat()
@@ -165,19 +165,19 @@ with (work / "footage.json").open("x", encoding="utf-8") as f:
 Run from the repository root. Choose an empty output folder. Start by decoding all eleven clips and checking their format.
 
 ```powershell
-& $py -m gaussian_head.raw $manifest --out $run --gnm-python $pred --through prepare
+& $py -m gaussian_head_actor.raw $manifest --out $run --gnm-python $pred --through prepare
 ```
 
 Expect 361 neutral views, five takes totaling 1,152 frames, and four held studies sampled at 81 frames each. Check `capture/sources.json` against the intended order. Camera registration later filters the held views. If a clip, its timing or the manifest changes, start in a new output directory.
 
 ```powershell
-& $py -m gaussian_head.raw $manifest --out $run --gnm-python $pred --start cameras
+& $py -m gaussian_head_actor.raw $manifest --out $run --gnm-python $pred --start cameras
 ```
 
 For a single invocation in a **new** folder, use this command instead of the two above.
 
 ```powershell
-& $py -m gaussian_head.raw $manifest --out $run --gnm-python $pred
+& $py -m gaussian_head_actor.raw $manifest --out $run --gnm-python $pred
 ```
 
 ### Progress and recovery
@@ -207,7 +207,7 @@ Keep the build tree, model files and environments together. `final/actor.json` p
 $actor = "$run\final\actor.json"
 $registered = "$run\capture.json"
 $playback = "$run\playback\playback.json"
-& $py -m gaussian_head.volumetric.train inspect $registered
+& $py -m gaussian_head_actor.volumetric.train inspect $registered
 & $gh volumetric-studio $actor --tracks $registered --whole-head
 ```
 
@@ -231,8 +231,8 @@ $playback = "$run\playback\playback.json"
 For the full 108 seconds of video, use a new cache directory. Allow about 13 GiB for the uncompressed render arrays. The first command needs the GPU. The second uses the CPU and checks the original video hashes.
 
 ```powershell
-& $py -m gaussian_head.volumetric.witness render $actor $registered "$run\witness"
-& $py -m gaussian_head.volumetric.witness film "$run\witness" "$run\raw.json" "$run\full-head.mp4"
+& $py -m gaussian_head_actor.volumetric.witness render $actor $registered "$run\witness"
+& $py -m gaussian_head_actor.volumetric.witness film "$run\witness" "$run\raw.json" "$run\full-head.mp4"
 ```
 
 Watch at 24 fps. Each frame shows the original exposure, the rendered head through the recorded lens on a pale backing, and the full head with one wider lens per take. All three panels use the original time. When the camera or control samples are sparse, the reviewer interpolates the **pose** and renders the 3D head again. It labels those frames `estimated pose`. Exclude them from measured comparisons. The wide view also reveals regions outside a close-up's sensor. Only the photographed area supplies evidence for those pixels.

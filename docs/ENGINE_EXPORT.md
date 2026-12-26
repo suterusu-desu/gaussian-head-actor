@@ -1,7 +1,7 @@
 # Export a head to an engine or a ray tracer
 
 ```sh
-python -m gaussian_head.raw.field export actor.json field.npz stage1.pt --out head.glb --ply
+python -m gaussian_head_actor.raw.field export actor.json field.npz stage1.pt --out head.glb --ply
 ```
 
 This reads a volumetric stage 1 parent on the CPU and writes one binary glTF file with
@@ -55,7 +55,7 @@ constants of the skinning.
 
 ## Pose the splats
 
-`gaussian_head.volumetric.splat_export.pose` is the reference. An engine poses the
+`gaussian_head_actor.volumetric.splat_export.pose` is the reference. An engine poses the
 carrier mesh with GNM, then moves each splat with the affine map of its triangle,
 averaged over the neighbors in `skinning.neighbours`. On a trained head with 483,920
 splats outside the eyes, every center came within 0.002 mm of the trainer in strong
