@@ -59,6 +59,21 @@ def build_parser() -> argparse.ArgumentParser:
             help="Fit paired scleral transport and iris pigment on N training views (0 to skip)",
         )
 
+    detail = sub.add_parser(
+        "neutral-detail", help="Resolve native skin detail with a fixed binding and light visibility"
+    )
+    detail.add_argument("bundle", type=Path)
+    detail.add_argument("actor", type=Path, help="Bound actor.json")
+    detail.add_argument("material", type=Path, help="Existing lighting NPZ")
+    detail.add_argument("--targets", type=Path, required=True, help="Matted RGB in bundle order")
+    detail.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
+    detail.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
+    detail.add_argument("--epochs", type=int, default=5)
+    detail.add_argument("--cache-views", type=int, default=0)
+    detail.add_argument("--seed", type=int, default=0)
+    detail.add_argument("--site-moment", action="store_true",
+                        help="Fit a bounded incident and outgoing response per tissue splat")
+
     extinction = sub.add_parser(
         "neutral-extinction", help="Calibrate camera coverage on a fitted hair volume"
     )
@@ -360,6 +375,10 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
         from .raw.intrinsics import fit_neutral
 
         return fit_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-detail":
+        from .raw.intrinsics import fit_neutral_detail
+
+        return fit_neutral_detail(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "neutral-extinction":
         from .raw.extinction import fit_neutral_extinction
 

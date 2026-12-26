@@ -142,6 +142,7 @@ class Coating(Material):
             "brow", ((self.charts == 1) & brow) * torch.sigmoid((0.31 - tone) * 26.0)
         )
         self.moment = torch.nn.Parameter(torch.zeros_like(surface.rest))
+        self.register_parameter("site_moment", None)
         self.turn = torch.nn.Parameter(torch.zeros_like(surface.local_axis))
         measured = surface.seed[surface.hair].mean(-1)
         self.fiber_f0 = torch.nn.Parameter(
@@ -202,9 +203,29 @@ class Coating(Material):
         )
         return ch
 
+    def enable_detail(self):
+        """Allocate an optional rest-space vector per site, initially inert."""
+        if self.site_moment is None:
+            self.site_moment = torch.nn.Parameter(
+                torch.zeros_like(self.color), requires_grad=False
+            )
+        return self.site_moment
+
+    def check_detail(self):
+        p = self.site_moment
+        if p is not None and (
+            not torch.isfinite(p).all()
+            or torch.any(p[~self.tissue] != 0)
+            or torch.any(p.norm(dim=1) > 1.501)
+        ):
+            raise ValueError("Invalid site moment on the bound surface")
+
     def bias(self, index, frame, albedo):
         corners = self.corners[index].long()
         raw = (self.moment[corners] * self.bary[index, ..., None]).sum(1)
+        if self.site_moment is not None:
+            # Combine in the rest frame before imposing a *single* energy bound.
+            raw = raw + self.site_moment[index] * self.tissue[index, None]
         moved = local_moment(raw, self.reference[index], frame)
         return projected_bias(moved, albedo) * (self.charts[index, None] > 0)
 

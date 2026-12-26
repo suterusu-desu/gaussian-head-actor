@@ -112,9 +112,14 @@ def test_binding_identity_ignores_paths_not_hashes(tmp_path):
     assert stable != archive.binding_id(target)
 
 
-def test_archive_keeps_only_parameters_and_checks_the_field(tmp_path, monkeypatch):
+@pytest.mark.parametrize("detail", [False, True])
+def test_archive_keeps_only_parameters_and_checks_the_field(
+    tmp_path, monkeypatch, detail
+):
     s = field()
     m = Coating(s, s.pose())
+    if detail:
+        m.enable_detail()[0, 0] = 0.4
     l = SoftboxStudio(2)
     eyes = OpticalMaterial(
         torch.full((2, 3, 4, 4), 0.35),
@@ -136,6 +141,7 @@ def test_archive_keeps_only_parameters_and_checks_the_field(tmp_path, monkeypatc
     _, coat, studio, pigment = archive.load_fit(path, s)
     assert not coat.normal.requires_grad
     torch.testing.assert_close(coat.color, m.color)
+    torch.testing.assert_close(coat.site_moment, m.site_moment)
     torch.testing.assert_close(studio.grid, l.grid)
     torch.testing.assert_close(pigment.iris, eyes.iris)
     original = s.binding_id
@@ -145,6 +151,24 @@ def test_archive_keeps_only_parameters_and_checks_the_field(tmp_path, monkeypatc
     s.binding_id = original
     with np.load(path) as f:
         values = dict(f)
+    key = "surface_site_moment"
+    if detail:
+        original_detail = values.pop(key)
+        np.savez(path, **values)
+        with pytest.raises(ValueError, match="site moment"):
+            archive.load_fit(path, s)
+        for idx, value in [(0, 2.0), (-1, 0.2)]:
+            values[key] = original_detail.copy()
+            values[key][idx, 0] = value
+            np.savez(path, **values)
+            with pytest.raises(ValueError, match="site moment"):
+                archive.load_fit(path, s)
+        values[key] = original_detail
+    else:
+        assert key not in values
+        np.savez(path, **values, surface_site_moment=np.zeros_like(m.color.detach()))
+        with pytest.raises(ValueError, match="site moment"):
+            archive.load_fit(path, s)
     values["surface_opacity"] = np.array([np.nan], np.float32)
     np.savez(path, **values)
     with pytest.raises(ValueError, match="opacity"):
@@ -202,7 +226,8 @@ def source(n, scale, near=False):
     )
 
 
-def test_mixed_lamp_shading_black_and_linear():
+@pytest.mark.parametrize("detail", [False, True])
+def test_mixed_lamp_shading_black_and_linear(detail):
     s = field()
     m = Coating(s, s.pose())
     assert "residual" not in dict(m.named_parameters())
@@ -220,6 +245,11 @@ def test_mixed_lamp_shading_black_and_linear():
         )
         return sum(parts.values())
 
+    if detail:
+        ref = show(a)
+        m.enable_detail()[0, 2] = 0.7
+        assert not torch.allclose(ref[0], show(a)[0])
+        torch.testing.assert_close(ref[1:], show(a)[1:])
     assert not show(z).any()
     torch.testing.assert_close(show(a) + show(b), show(combine([a, b], n)))
     assert show(a).min() > 0.0
@@ -274,3 +304,24 @@ def test_pose_and_lamp_options(tmp_path):
         _lamp(None, [1, 1, 1], None, None, None)
     with pytest.raises(ValueError):
         _lamp([0, 0, 0], None, None, None, None)
+
+
+def test_material_detail_turns_with_the_bound_frame():
+    from gaussian_head_actor.volumetric.relight.detail import project_detail
+
+    s = field()
+    m = Coating(s, s.pose())
+    p = m.enable_detail()
+    p.fill_(2)
+    project_detail(m)
+    m.check_detail()
+    assert not p[~m.tissue].any()
+    assert p[0].norm().item() == pytest.approx(1.5)
+    i = torch.arange(len(p))
+    reflectance = torch.full_like(p, 0.36)
+    r = s.pose().pose.frame
+    turn = torch.tensor([[0.0, 0, 1], [0, 1, 0], [-1, 0, 0]])
+    b = m.bias(i, r, reflectance)
+    assert b[0].norm() > 0
+    torch.testing.assert_close(m.bias(i, turn @ r, reflectance), b @ turn.T)
+    assert not m.bias(i, r, torch.ones_like(p)).any()

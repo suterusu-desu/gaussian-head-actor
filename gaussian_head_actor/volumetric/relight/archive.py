@@ -103,6 +103,9 @@ def save_fit(path, actor, *, metadata=None):
         "conserve": actor.material.conserve,
         "fit": metadata or {},
     }
+    if getattr(actor.material, "site_moment", None) is not None:
+        actor.material.check_detail()
+        header["detail"] = "rest-moment/1"
     extinction = getattr(actor, "extinction", None)
     if extinction is not None:
         if extinction.binding != actor.surface.binding_id:
@@ -133,7 +136,14 @@ def load_fit(path, surface):
         m = Coating(surface, surface.pose(), conserve=header["conserve"])
         l = SoftboxStudio(**header["studio"], device=surface.device)
         l.key_index = header["key_index"]
+        detail = "surface_site_moment" in archive
+        if detail or "detail" in header:
+            if not detail or header.get("detail") != "rest-moment/1":
+                raise ValueError("Missing or unsupported site moment")
+            m.enable_detail()
         _copy(m, archive, "surface_")
+        if detail:
+            m.check_detail()
         _copy(l, archive, "light_")
         grid = torch.as_tensor(archive["directions"], device=surface.device)
         if (

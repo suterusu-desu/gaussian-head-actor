@@ -72,6 +72,70 @@ def fit_neutral(
     return save_fit(out, result, metadata=report)
 
 
+def _resume(bundle, actor, material, targets, originals, out):
+    import numpy as np
+
+    from ..volumetric.relight.archive import load_fit
+
+    if Path(out).suffix.lower() != ".npz" or Path(out).exists():
+        raise ValueError("Specify a new .npz output file")
+    capture = read_bundle(bundle)
+    surface = BoundSurface.open(actor, capture)
+    result = load_fit(material, surface)
+    with np.load(material, allow_pickle=False) as source:
+        report = json.loads(str(source["manifest"].item())).get("fit", {})
+    if not isinstance(report, dict):
+        raise TypeError("Invalid training record")
+    photos = Photographs(capture, targets, originals, device=surface.device)
+    if "takes" in report and report["takes"] != photos.names:
+        raise ValueError("Expected the original training take order")
+    return result, photos, report
+
+
+def fit_neutral_detail(
+    bundle,
+    actor,
+    material,
+    *,
+    targets,
+    originals,
+    out,
+    epochs=5,
+    seed=0,
+    cache_views=0,
+    site_moment=False,
+):
+    """Refine registered texture while keeping the geometry and light directions fixed."""
+    from ..volumetric.relight.detail import Detail
+
+    if epochs < 1 or seed < 0 or cache_views < 0:
+        raise ValueError("Invalid detail schedule")
+    result, photos, report = _resume(bundle, actor, material, targets, originals, out)
+    if len(photos.names) != result.studio.takes:
+        raise ValueError("Expected the original training take count")
+    history = report.setdefault("texture_passes", [])
+    if not isinstance(history, list):
+        raise TypeError("Invalid texture training record")
+    fit = Detail(result, photos, cache_views=cache_views, site_moment=site_moment)
+
+    def progress(epoch, loss):
+        print(
+            f"Detail epoch {epoch}, objective {loss:.6g}", file=sys.stderr, flush=True
+        )
+
+    losses = fit.solve(epochs, seed, progress)
+    history.append(
+        {
+            "views": len(photos.ids),
+            "epochs": epochs,
+            "seed": seed,
+            "site_moment": site_moment,
+            "objective": losses,
+        }
+    )
+    return save_fit(out, result, metadata=report)
+
+
 def fit_neutral_optics(
     bundle,
     actor,
@@ -86,23 +150,9 @@ def fit_neutral_optics(
     sclera_views=0,
 ):
     """Reuse a fitted archive, its binding and its calibrated training set."""
-    import numpy as np
-
-    from ..volumetric.relight.archive import load_fit
     from ..volumetric.relight.refine_optics import refine_optics
 
-    if Path(out).suffix.lower() != ".npz" or Path(out).exists():
-        raise ValueError("Specify a new .npz output file")
-    capture = read_bundle(bundle)
-    surface = BoundSurface.open(actor, capture)
-    result = load_fit(material, surface)
-    with np.load(material, allow_pickle=False) as source:
-        report = json.loads(str(source["manifest"].item())).get("fit", {})
-    if not isinstance(report, dict):
-        raise TypeError("Invalid training record")
-    photos = Photographs(capture, targets, originals, device=surface.device)
-    if "takes" in report and report["takes"] != photos.names:
-        raise ValueError("Expected the original training take order")
+    result, photos, report = _resume(bundle, actor, material, targets, originals, out)
     prior = report.get("optics", {})
     if not isinstance(prior, dict):
         raise TypeError("Invalid optical training record")

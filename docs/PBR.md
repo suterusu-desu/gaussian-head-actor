@@ -64,6 +64,38 @@ outline under a hard moving lamp.
 After the final fit you can [calibrate the camera footprint of hair](neutral-extinction.md).
 Use the resulting archive for both rendering and export.
 
+## Recovering surface detail
+
+Use this optional step after fitting the neutral and before refining the
+eyes. Supply the same training set and take order. To compare the effect of
+the extra angular response, run both commands from the same archive.
+
+```sh
+gaussian-head-actor neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --out texture.npz
+gaussian-head-actor neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --site-moment --out detail.npz
+```
+
+Both passes compare three bands of native luminance at their measured
+locations. The fit adjusts reflectance, shading normals and exposure
+without moving the surface, changing opacity or changing the light
+directions. As in the initial fit, `--cache-views` trades device memory for
+speed. The default recomputes projections. For another pass, use a fresh
+output path. The archive keeps each pass in `fit.texture_passes`.
+
+With `--site-moment`, each bound skin, ear and neck site can refine
+the broad angular response interpolated from its vertices. The correction
+rotates with its host. Both terms share one reflectance limit and the
+same reciprocal response to incident and outgoing directions. No new
+directional coefficients are assigned to the moving eyelids, lips, hair
+or ocular surface. A subsequent pass without the flag preserves any
+previously fitted site vectors and holds them fixed.
+
+Compare held-out photographs at native resolution, then move the view
+under a fixed light and sweep a hard lamp with a fixed camera. Reject
+high-frequency changes that follow the camera, introduce streaks or
+turn into dark flecks when the light moves. Pass the preferred archive
+as the input material in the next step.
+
 ## Optional eye refinement
 
 Use `--refine-optics` during the fit, or run the following on a saved
