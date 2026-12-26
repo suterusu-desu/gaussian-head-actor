@@ -239,20 +239,30 @@ class LitFrame:
         return Photograph(shot.compose(self.actor.eyes), shot.alpha)
 
     @torch.no_grad()
-    def light(self, lamps, *, shadow_size=1280, shadow_samples=5, slices=64):
-        """Cast a collection of independent lamps once for this pose."""
+    def light(self, lamps, *, shadow_size=1280, shadow_samples=5, slices=64, shadow_rays=0):
+        """Cast independent lamps for this pose.
+
+        With shadow_rays > 0 integrate solid visibility over the emitter
+        and the bound skin footprint. Use one ray for a central test, or
+        an even count up to 512. The medium always uses ordered slices.
+        """
         source = list(lamps)
         table = self.actor.material.receivers
-        powers = [
-            table.lamp(
-                self.snapshot,
-                lamp,
-                size=shadow_size,
-                samples=shadow_samples,
-                slices=slices,
+        options = {"size": shadow_size, "samples": shadow_samples, "slices": slices}
+        contact = {}
+        if shadow_rays != 0:
+            from gaussian_capture.relight.emitter import DiskVisibility
+
+            from .area_visibility import finite_receivers
+
+            scene = self.snapshot.shadows()
+            query = finite_receivers(
+                self.snapshot, self.actor.surface, table, shadow_rays, **options
             )
-            for lamp in source
-        ]
+            powers = [scene.rays(lamp, **query) for lamp in source]
+            contact["solid"] = DiskVisibility(shadow_rays)
+        else:
+            powers = [table.lamp(self.snapshot, lamp, **options) for lamp in source]
         rays = combine(powers, len(self.snapshot.pose.x) + len(table.back))
         contacts = [
             cap_lamp(
@@ -261,6 +271,7 @@ class LitFrame:
                 size=shadow_size,
                 samples=max(12, shadow_samples),
                 slices=slices,
+                **contact,
             )
             for lamp in source
         ]

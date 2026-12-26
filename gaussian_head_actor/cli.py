@@ -117,6 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     photo.add_argument("--radius", type=float, help="Lamp radius in radians, or mm if near")
     photo.add_argument("--distance", type=float, help="Distance in mm for a near lamp")
     photo.add_argument("--samples", type=int, help="Points on the lamp disk")
+    photo.add_argument(
+        "--shadow-rays", type=int, default=0, help="Solid rays per lamp sample, 0 uses a shadow map"
+    )
     photo.add_argument("--backing", type=float, nargs=3, help="Linear RGB backdrop for PNG")
 
     reg = sub.add_parser(

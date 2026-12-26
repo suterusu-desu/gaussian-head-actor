@@ -49,7 +49,7 @@ def _cast(snapshot, point, normal, directions, spreads, options):
 
 
 def cap_lamp(
-    snapshot: Snapshot, lamp, *, size=1024, samples=12, draw=rasterize, slices=32
+    snapshot: Snapshot, lamp, *, size=1024, samples=12, draw=rasterize, slices=32, solid=None
 ):
     """Construct a contact sampler for a near or distant Lamp.
 
@@ -59,6 +59,8 @@ def cap_lamp(
     """
     scene = snapshot.shadows()
     options = _options(size, samples, draw, slices)
+    if solid is not None:
+        options["solid"] = solid
 
     def evaluate(contact, normal):
         return scene.rays(lamp, contact, normal, **options)

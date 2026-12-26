@@ -64,6 +64,24 @@ outline under a hard moving lamp.
 After the final fit you can [calibrate the camera footprint of hair](neutral-extinction.md).
 Use the resulting archive for both rendering and export.
 
+## Finite shadows
+
+To integrate shadows over both a physical lamp and the footprint of the
+receiving tissue, use `--shadow-rays` with `--toward`.
+
+```sh
+gaussian-head-actor neutral-render actor/actor.json lighting.npz --toward -1 -1 -1 --radius 0.025 --shadow-rays 32 --out shadows.png
+```
+
+The default is a filtered depth map. Set 1 for a single central ray,
+or an even count through 512 for paired samples. This count applies to
+each directional sample supplied by `--samples`. Start with one such
+direction. A larger count is useful near narrow occluders and during
+slow light motion. The CUDA ray path uses CuPy. The tensor reference
+is intended for small tests. The medium, studio fit and posed geometry
+are unchanged. This option changes the solid visibility integral,
+including shadows on the eye, and the blocker depth used by the coating.
+
 ## Resolving strand highlights
 
 After **all** coating, eye and extinction passes, use a dense sweep to

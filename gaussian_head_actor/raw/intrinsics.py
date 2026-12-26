@@ -254,6 +254,7 @@ def render_neutral(
     samples,
     backing,
     fiber_profiles=None,
+    shadow_rays=0,
 ):
     import numpy as np
     import torch
@@ -270,6 +271,12 @@ def render_neutral(
     ):
         raise ValueError("Use a finite linear backdrop with PNG output")
     lamp = _lamp(toward, power, radius, distance, samples)
+    if shadow_rays != 0:
+        from gaussian_capture.relight.emitter import DiskVisibility
+
+        if lamp is None:
+            raise ValueError("Use --toward with --shadow-rays")
+        DiskVisibility(shadow_rays)
     s = BoundSurface.open(actor)
     a = load_fit(material, s)
     if fiber_profiles is not None:
@@ -281,7 +288,7 @@ def render_neutral(
     if lamp is None:
         picture = frame.studio(w, k, size, take=0 if take is None else take)
     else:
-        picture = frame.light([lamp]).render(w, k, size)
+        picture = frame.light([lamp], shadow_rays=shadow_rays).render(w, k, size)
     if (
         not torch.isfinite(picture.color).all()
         or not torch.isfinite(picture.alpha).all()
