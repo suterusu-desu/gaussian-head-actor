@@ -3,23 +3,18 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-import time
 
 import numpy as np
-from scipy.spatial import cKDTree
-import torch
-from torch.nn import functional as F
+from gaussian_capture.growth import GROWTH, grow_cloud
+from gaussian_capture.growth import _grow as _grow
 
-from ..volumetric.base_rig import quat_to_rotmat
-from ..volumetric.raster import T, ensure_gsplat
+from ..volumetric.raster import ensure_gsplat
 from ..volumetric.train.data import DEFAULT_NEUTRAL_CHECK
 from ..volumetric.train.freespace import train_freespace_3dgs, upgrade_freespace_sh3, usable_points
-from ..volumetric.train.losses import PLAIN, freespace_crit
+from ..volumetric.train.losses import PLAIN
 from .carve import carve, matte_coverage, seed
 
 BG = np.array([38, 41, 46], np.float32) / 255.0
-GROWTH = {300: 88500, 575: 117000, 850: 152000, 1150: 184000,
-          1430: 211000, 1760: 235000, 2110: 247000, 2460: 253000}
 SLACK = 3.0  # mm a splat may lie outside the visual hull. Loose strands wander this far between frames
 
 
@@ -62,140 +57,13 @@ def read_takes(scene_file, count):
     return np.array([re.match(r"\D*", str(name)).group() for name in names])
 
 
-def _activate(params):
-    x, q, s, o, c = params
-    return [x, F.normalize(q, dim=1), s.exp(), o.sigmoid(), c.sigmoid()]
-
-
-@torch.no_grad()
-def _grow(params, optimizer, scores, target, outside=None):
-    """Split both sides of the longest axis. Keep parent Adam history for one child."""
-    x, q, s, o, _ = _activate(params)
-    hits = scores[:, 1]
-    major = s.amax(1)
-    keep = (o > 0.027) & (hits > 0) & (major < 0.015)
-    if int(keep.sum()) < 0.60 * len(x):
-        keep = (o > 0.018) & (major < 0.016)
-    if outside is not None:
-        keep &= ~outside(1000 * x)
-    parents = torch.where(keep)[0]
-    if not len(parents):
-        raise RuntimeError("No surviving points, verify cameras and input units")
-    merit = scores[:, 0] / hits.clamp_min(1) * (hits.clamp(0, 32) / 32).sqrt()
-    merit *= (major / 0.001).clamp(0.48, 1.7).sqrt()
-    n = max(0, min(len(parents) // 2, target - len(parents)))
-    ids = torch.topk(merit.masked_fill(~keep, -1), n).indices
-    joint = torch.cat((parents, ids))
-    largest = s[ids].argmax(1)
-    offset = quat_to_rotmat(q[ids])[torch.arange(n, device=x.device), :, largest]
-    offset *= major[ids, None] * 0.46
-    delta = torch.zeros_like(x)
-    delta[ids] = offset
-    shrink = torch.zeros_like(s)
-    shrink[ids] = (0.91 - 0.22 * F.one_hot(largest, num_classes=3)).log()
-    split = torch.zeros_like(keep)
-    split[ids] = True
-    for j, old in enumerate(params):
-        new = old[joint].detach()
-        if n:
-            if j == 0:
-                new -= delta[joint]
-                new[-n:] += 2 * offset
-            elif j == 2:
-                new += shrink[joint]
-            elif j == 3:
-                mask = split[joint]
-                new[mask] = torch.logit((1 - (1 - new[mask].sigmoid()) ** 0.70).clamp(0.025, 0.96))
-        state = optimizer.state.pop(old)
-        for key in ("exp_avg", "exp_avg_sq"):
-            state[key] = state[key][joint]
-            if n:
-                state[key][-n:] = 0
-        params[j] = new.requires_grad_()
-        optimizer.state[params[j]] = state
-        optimizer.param_groups[j]["params"] = [params[j]]
-
-
 def reconstruct(W, K, points, colors, images, *, steps=4290, bg=0.802, holdout=DEFAULT_NEUTRAL_CHECK,
                 outside=None, device="cuda"):
-    """Initial SfM fit. This stage alone operates in metres, including its camera translations."""
-    rasterize, _ = ensure_gsplat()
-    rng = np.random.RandomState(1818)
-    torch.manual_seed(1818)
-    height, width = images.shape[1:3]
-    w = T(W, device).clone()
-    w[:, :3, 3] /= 1000
-    k = T(K, device)
-    keep = (np.linalg.norm(points, axis=1) < 249) & (cKDTree(points).query(points, 5)[0][:, 4] < 19)
-    p = points[keep]
-    if len(p) < 64:
-        raise ValueError("Insufficient triangulation inside the head, check SfM world frame")
-    radius = cKDTree(p).query(p, 4)[0][:, 1:].mean(1).clip(0.48, 4.0)
-    params = [
-        T(p / 1000, device),
-        F.normalize(torch.randn(len(p), 4, device=device), dim=1),
-        (T(radius / 1000, device)[:, None] * T([0.84, 0.87, 0.65], device)).log(),
-        torch.full((len(p),), -1.25, device=device),
-        torch.logit((T(colors[keep], device) / 255).clamp(0.022, 0.968)),
-    ]
-    opt = torch.optim.Adam(
-        [dict(params=[x.requires_grad_()], lr=lr)
-         for x, lr in zip(params, (0.00016, 0.003, 0.013, 0.04, 0.044))], eps=1e-10, fused=True)
-    # Never use withheld views, even during final polish.
-    source = torch.as_tensor(np.array(images), dtype=torch.uint8, device=device)
-    ids = [i for i in range(len(images)) if i not in holdout]
-    if not ids or steps <= 0:
-        raise ValueError("No training views or steps")
-    scores = params[0].new_zeros((len(p), 2))
-    start = time.monotonic()
-    print("Initial free cloud", len(p), "points", len(ids), "views", flush=True)
-    for step in range(1, steps + 1):
-        if (step - 1) % len(ids) == 0:
-            rng.shuffle(ids)
-        j = ids[(step - 1) % len(ids)]
-        opt.zero_grad(set_to_none=True)
-        field = _activate(params)
-        col, alpha, info = rasterize(*field, w[j:j+1], k[j:j+1], width, height,
-                                     packed=False, eps2d=0.14, absgrad=step <= max(GROWTH))
-        pred = col[0] + (1.0 - alpha[0]) * bg
-        alpha = alpha[0, ..., 0]
-        target = source[j].float() / 255
-        skin = target[..., 0] - target[..., 2]
-        gray = target.mean(-1)
-        mask = (skin > 0.058) | (gray < bg - 0.087)
-        inside = (gray < bg - 0.182) | (skin > 0.09)
-        empty = (gray > bg - 0.014) & (skin.abs() < 0.021)
-        rgb = (pred - target).abs().mean(-1)
-        # Reuse the half-resolution SSIM moments, replacing its unweighted L1 term.
-        loss = (rgb * (0.67 + 0.95 * mask)).mean() + 0.85 * (freespace_crit(pred, target) - 0.8 * rgb.mean())
-        loss += 0.021 * ((1 - alpha) * inside + alpha * empty).mean() + 0.00034 * field[3].mean()
-        loss += 0.00022 * (field[2].amin(1) / 0.001).mean() + 0.001 * (field[2].amax(1) / 0.004).clamp_min(1).mean()
-        loss.backward()
-        with torch.no_grad():
-            if step <= max(GROWTH):
-                scores[:, 0] += info["means2d"].absgrad[0].norm(dim=-1)
-                radii = info["radii"][0]
-                scores[:, 1] += (radii > 0).all(-1) if radii.ndim > 1 else (radii > 0)
-            t = step / steps
-            opt.param_groups[0]["lr"] = 0.00019 * 0.030**t
-            for group, rate in zip(opt.param_groups[1:], (0.004, 0.013, 0.046, 0.043)):
-                group["lr"] = rate * (1 - 0.79 * t)
-            opt.step()
-            params[2].clamp_(-10.85, -4.16)
-            params[3].clamp_(-8, 7)
-            if step in GROWTH:
-                _grow(params, opt, scores, GROWTH[step], outside)
-                scores = scores.new_zeros((len(params[0]), 2))
-            if step == 1 or step % 300 == 0 or step == steps:
-                if not torch.isfinite(loss):
-                    raise ValueError("Non-finite cloud loss")
-                print("cloud", step, "count", len(params[0]), "loss", round(loss.item(), 6),
-                      "seconds", round(time.monotonic() - start, 1), flush=True)
-    with torch.no_grad():
-        result = {name: value.cpu().numpy() for name, value in zip("xqsoc", _activate(params))}
-        result["x"] *= 1000
-        result["s"] *= 1000
-        return result
+    """Retain the original field pipeline's schedule and rasterizer overrides."""
+    return grow_cloud(
+        W, K, points, colors, images, steps=steps, bg=bg, holdout=holdout,
+        outside=outside, device=device, growth=GROWTH, rasterize=ensure_gsplat()[0],
+    )
 
 
 def run_cloud(ctx, scene, neutral, out, *, matte=None, steps=4290, fusion=10, sh=8, background=0.802,

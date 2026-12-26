@@ -1,0 +1,74 @@
+# Binding a fitted neutral
+
+Use this route to build the working field from existing reconstruction and
+fitting artifacts. The original raw-video commands remain available. Both
+routes use the growth implementation in `gaussian_capture`.
+
+## Inputs and sequence
+
+Install the current compatible `gaussian-capture` alongside this package.
+The fitting tool can run separately. Only its artifacts are required here.
+
+1. Finish reconstruction and refinement. Keep the final calibrated volume,
+   frame order, training split and RGB uint8 frame stack together.
+2. Fit that **same volume** with `gaussian-gnm-fit head-fit`. Supply the
+   matching v4 groups, an OpenXR control map and `--strict-qa`. Keep
+   `head.json`, `neutral.npz`, `surface.npz`, `subject.npz` and `controls.npz`
+   together. See the [fitter guide](https://github.com/suterusu-desu/gaussian-gnm-fit/blob/main/docs/CAPTURE.md).
+3. Supply a registered, unlit sRGB atlas with `albedo.<UDIM>.png` for each
+   used tile, including the measured eye and mouth tissue. Keep the original
+   topology, triangle order and UVs.
+4. Measure the original volume in training views. The optional line solve
+   estimates unsigned 3D strand directions and confidence. It requires
+   sufficient oriented texture and angular support. The observation command
+   uses the CUDA rasterizer. The binding step runs on CPU.
+
+```sh
+gaussian-capture validate volume
+gaussian-capture observe volume images.npy observed.npz --lines
+gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --out actor
+```
+
+Use a fresh output directory. Both the splat and camera digests have to match
+the fit. Refit after changing the volume. Recompute the observations after
+changing the primitive layout, source photographs or training split. Check
+the images yourself. The geometry fingerprint cannot detect a frame stack
+that has been reordered while retaining its dimensions.
+
+## What the result contains
+
+`actor/actor.json` references the original model, group files, subject and
+controls. Keep them together with `actor/field.npz`. Verify them before use.
+
+```python
+from gaussian_capture.bundle import read_bundle
+from gaussian_head_actor.raw.from_bundle import load_actor
+
+context = load_actor("actor/actor.json", read_bundle("volume"))
+```
+
+The field is the **initialization** for appearance training. It separates
+material from motion ownership, carries measured filament directions only
+on the matching primitive IDs, and transfers fine surface relief in the
+normal direction. The initializer samples the lid strip at open, intermediate
+and closed poses to budget coverage for a blink. It keeps oral and ocular
+interfaces on their own carriers. The color seed and unlit prior are separate.
+
+`--density` controls ordinary exterior samples per square millimetre. Contact
+surfaces and the concealed shell have their own sampling floors. With
+`--envelope`, the fitted skin supplies continuous ear and neck support. A
+periodic fit to observed tissue sets the lower edge. This needs an orbit
+with enough neck coverage. Without the flag, the rigid support layer
+retains measured volume outside deforming skin. It can preserve an outline
+even when registration is imperfect, but disparate depths can produce
+broken shadows. Inspect both directions under a moving lamp.
+
+## Validation
+
+Keep held cameras and native targets fixed. Show the entire head over
+both backings, with an empty outer margin. Compare the complete spatial
+forehead band during a blink, including primitives identified as skin.
+Check the peak central aperture and eye-layer transmittance separately.
+Inspect profile and elevated views in motion. A good static match alone
+does not qualify the rig. Preserve camera, geometry and material provenance
+when comparing stages.

@@ -20,6 +20,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = app.add_subparsers(dest="op", required=True)
 
+    bind = sub.add_parser("from-bundle", help="Bind a capture bundle to its fitted neutral v4 head")
+    bind.add_argument("bundle", type=Path)
+    bind.add_argument("head", type=Path)
+    for arg in ("model", "groups", "atlas", "observed", "out"):
+        bind.add_argument("--" + arg, required=True, type=Path)
+    bind.add_argument("--density", type=float, default=4.0, help="Exterior samples per square millimetre")
+    bind.add_argument("--envelope", action="store_true", help="Sample the entire fitted skin and trim at the observed bust edge")
+    bind.add_argument("--workers", type=int, default=4)
+    bind.add_argument("--seed", type=int, default=31)
+
     p_doc = sub.add_parser(
         "doctor",
         help="Check Python, PyTorch/CUDA, gsplat, google/GNM v4 cache, PySide6, and ffmpeg",
@@ -244,6 +254,10 @@ def _register_checkpoint(mpath: Path, key: str, ckpt_path: Path, *, set_default:
 def execute(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a parsed `gaussian-head` command and return a JSON-serializable report."""
     op = args.op
+    if op == "from-bundle":
+        from .raw.from_bundle import from_bundle
+
+        return from_bundle(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "doctor":
         return manifest.doctor(project=args.project)
     if op == "init":

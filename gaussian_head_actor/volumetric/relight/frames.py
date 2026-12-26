@@ -9,6 +9,8 @@ from scipy.spatial import cKDTree
 
 from ..base_rig import (
     PART_CORNEA,
+    PART_EAR,
+    PART_NECK,
     PART_EYE_INNER,
     PART_HAIR,
     PART_LID_LOWER,
@@ -26,6 +28,8 @@ from .material import CORNEA, EAR, EYE, HAIR, LID, LIP, MOUTH, SKIN, TEETH
 
 KIND_OF_PART = {
     PART_SKIN: SKIN,
+    PART_EAR: EAR,
+    PART_NECK: SKIN,
     PART_HAIR: HAIR,
     PART_LID_UPPER: LID,
     PART_LID_LOWER: LID,
@@ -126,6 +130,10 @@ def tissue(part, points, triangles, seen, shown, ear, wisp, *, reach=6.0):
     kind = torch.full_like(part, HAIR)
     for source, target in KIND_OF_PART.items():
         kind[part == source] = target
+    # Explicit tissue labels are independent of whether a splat rides on
+    # bones. Only legacy fields need the ambiguous colour inference.
+    if ((part == PART_EAR) | (part == PART_NECK)).any():
+        return kind
     doubt = (part == PART_HAIR) | wisp
     bary = barycentric(points, triangles)
     away = (points - (triangles * bary[..., None]).sum(1)).norm(dim=1)

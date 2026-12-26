@@ -42,7 +42,7 @@ from gaussian_capture.export import (
     MIRROR,
     SPLATS,
     TYPES,
-    covariance,
+    covariance as covariance,
     flip_rotation,
     frames,
     mesh_frames,
@@ -107,6 +107,8 @@ def from_model(model, degree=3):
             rig.nbr_mask_np < 0.5, np.arange(len(rig.F_np))[:, None], rig.nbr_idx_np
         ),
         "self_logit": logit,
+        "centre_transport": "affine" if getattr(model, "registered", False) else "blended",
+        "rigid_transport": "slerp" if getattr(model, "registered", False) else "head",
         "largest": host(model.max_def_scale_tbl),
     }
     return splats, carrier
@@ -161,7 +163,7 @@ def export_parent(ctx, field, checkpoint, out, *, degree=3, ply=False, material=
         if k.startswith("PART_") and isinstance(v, int)
     }
     source = hashlib.sha256(Path(checkpoint).read_bytes()).hexdigest()
-    parts, tissues = [names[i][5:].lower() for i in range(len(names))], ()
+    parts, tissues = [names[i][5:].lower() for i in range(len(carrier["largest"]))], ()
     if material is not None:
         splats, tissues = with_material(splats, material, source)
     tables = describe(splats, carrier, parts=parts, tissues=tissues, source=source)
@@ -195,6 +197,7 @@ def pose(attributes, faces, contract, rest, posed, head, neck):
     (before, center), (after, moved) = edges(rest), edges(posed)
     jacobian = after @ np.linalg.inv(before)
     jacobian[np.linalg.det(jacobian) <= 1e-4] = np.eye(3)
+    centre_map = jacobian
     turn = jacobian
     for _ in range(5):
         turn = 0.5 * (turn + np.linalg.inv(turn).transpose(0, 2, 1))
@@ -219,7 +222,8 @@ def pose(attributes, faces, contract, rest, posed, head, neck):
     t, x = attributes["_TRIANGLE"], attributes["POSITION"].astype(float)
     axes = Rotation.from_quat(attributes[f"{SPLATS}:ROTATION"]).as_matrix()
     scale = attributes[f"{SPLATS}:SCALE"].astype(float)
-    out = moved[t] + np.einsum("nij,nj->ni", jacobian[t], x - center[t])
+    use = centre_map if skin.get("centre_transport") == "affine" else jacobian
+    out = moved[t] + np.einsum("nij,nj->ni", use[t], x - center[t])
     a, b = np.moveaxis(jacobian[t] @ axes[:, :, :2] * scale[:, None, :2], 2, 0)
     aa, bb, ab = (a * a).sum(1), (b * b).sum(1), (a * b).sum(1)
     root = np.sqrt((aa - bb) ** 2 + 4 * ab**2)
@@ -240,10 +244,28 @@ def pose(attributes, faces, contract, rest, posed, head, neck):
 
     rigid = attributes["_RIGID"].astype(float)
     still = rigid.sum(1) > 0.5
-    place = lambda m: x @ m[:3, :3].T + m[:3, 3]
-    carried = rigid[:, :1] * place(head) + rigid[:, 1:] * place(neck)
-    pick = lambda a, b: np.where(still.reshape(-1, *[1] * (a.ndim - 1)), a, b)
-    return pick(carried, out), pick(head[:3, :3] @ axes, turned), pick(scale, size)
+
+    def place(m):
+        return x[still] @ m[:3, :3].T + m[:3, 3]
+
+    if skin.get("centre_transport") == "affine":
+        changed = (rest != posed).any(1)[faces].any(1)
+        fixed = ~changed[t]
+        untouched = ~changed[near].any(1)[t]
+        out[fixed] = x[fixed]
+        turned[untouched] = axes[untouched]
+        size[untouched] = scale[untouched]
+
+    root = place(head)
+    out[still] = root + rigid[still, 1:] * (place(neck) - root)
+    size[still] = scale[still]
+    if skin.get("rigid_transport") == "slerp" and still.any():
+        relative = Rotation.from_matrix(head[:3, :3].T @ neck[:3, :3]).as_rotvec()
+        swing = Rotation.from_rotvec(rigid[still, 1:] * relative).as_matrix()
+        turned[still] = head[:3, :3] @ swing @ axes[still]
+    else:
+        turned[still] = head[:3, :3] @ axes[still]
+    return out, turned, size
 
 
 def describe(splats, carrier, *, parts, tissues=(), source=None):
@@ -323,6 +345,8 @@ def describe(splats, carrier, *, parts, tissues=(), source=None):
         "skinning": {
             "neighbours": np.asarray(carrier["neighbours"], "u2"),
             "self_logit": carrier["self_logit"],
+            "centre_transport": carrier.get("centre_transport", "blended"),
+            "rigid_transport": carrier.get("rigid_transport", "head"),
             "stretch": [0.45, 2.2],
             "largest": (np.asarray(carrier["largest"], float) / 1000).round(8).tolist(),
             "thickness": [0.36, 1.7e-5],

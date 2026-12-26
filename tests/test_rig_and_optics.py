@@ -26,7 +26,6 @@ from gaussian_head_actor.fit import (
     cap_cam_to_gnm_w2c,
     cap_gaze_deg_to_gnm_rot4x3,
     compute_gnm_similarity_alignment,
-    default_gnm_to_capture_transform,
     gnm_eye_rot_to_cap_gaze_deg,
 )
 from gaussian_head_actor.optics import (
@@ -39,10 +38,6 @@ from gaussian_head_actor.optics import (
 )
 from gaussian_head_actor.rig import (
     GNMRig,
-    PART_HAIR,
-    PART_SKIN,
-    PART_TEETH_LOWER,
-    PART_TEETH_UPPER,
     STICKY_LOWER_LIP_GRID,
     STICKY_UPPER_LIP_GRID,
     blend_polar_frames,
@@ -52,7 +47,6 @@ from gaussian_head_actor.rig import (
     inv_3x3_closed,
     polar_decompose_3x3,
     quat_to_rotmat,
-    rigidify_arch,
     rodrigues,
     rotmat_to_quat,
     so3_log,

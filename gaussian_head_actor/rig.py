@@ -28,7 +28,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .manifest import discover_gnm_model, discover_gnm_vertex_groups_dir
+from .manifest import discover_gnm_model as discover_gnm_model
+from .manifest import discover_gnm_vertex_groups_dir
 
 # Official Apache-2.0 google/GNM v4 eyeball anatomical markers (eyeball_collision.py).
 SCLERA_SIDE_INDICES: dict[str, tuple[int, int]] = {

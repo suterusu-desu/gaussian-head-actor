@@ -11,7 +11,7 @@ from ..volumetric.base_rig import (
     OfficialGNMRig, quat_to_rotmat,rotmat_to_quat,polar_decompose_3x3, BaseAvatarState, rodrigues, so3_log,
     PART_SKIN, PART_HAIR, PART_LID_UPPER, PART_LID_LOWER,
     PART_LIP_UPPER, PART_LIP_LOWER, PART_EYE_INNER, PART_CORNEA,
-    PART_TEETH_UPPER, PART_TEETH_LOWER
+    PART_TEETH_UPPER, PART_TEETH_LOWER, PART_EAR, PART_NECK
 )
 
 BG_RGB = np.array([38.0, 41.0, 46.0], dtype=np.float32) / 255.0
@@ -140,6 +140,9 @@ class SurfHeadAvatar(nn.Module):
         n_dyn = int(field['count'])
         n_tot = len(field['x'])
         kd = field['kind']
+        self.registered = 'part' in field
+        if self.registered and (not volumetric or not rig.registered):
+            raise ValueError("Labeled fields require a fitted volumetric rig")
 
         x_np = field['x'].copy().astype(np.float32)
         q_np = field['q'].copy().astype(np.float32)
@@ -152,9 +155,12 @@ class SurfHeadAvatar(nn.Module):
         V_rest = rig.V_rest_np
         F_np = rig.F_np
         tri_c = V_rest[F_np].mean(1)
-        hair_face_ids = np.flatnonzero((rig.tri_part_np == PART_SKIN) | (rig.tri_part_np == PART_HAIR))
-        _, nn_idx = cKDTree(tri_c[hair_face_ids]).query(x_np[n_dyn:])
-        face_np[n_dyn:] = hair_face_ids[nn_idx]
+        if not self.registered:
+            hair_face_ids = np.flatnonzero((rig.tri_part_np == PART_SKIN) | (rig.tri_part_np == PART_HAIR))
+            _, nn_idx = cKDTree(tri_c[hair_face_ids]).query(x_np[n_dyn:])
+            face_np[n_dyn:] = hair_face_ids[nn_idx]
+        elif face_np.shape != (n_tot,) or np.any((face_np < 0) | (face_np >= len(F_np))) or np.any(kd == 4):
+            raise ValueError("Invalid fitted surface binding")
 
         # Assign exact anatomical part_id to every inherited splat
         keep_mask = (kd != 4)
@@ -171,11 +177,29 @@ class SurfHeadAvatar(nn.Module):
         part_np = rig.tri_part_np[face_np].copy()
         part_np[is_hair_static] = PART_HAIR
         part_np[kd_kept == 3] = PART_EYE_INNER
+        if self.registered:
+            part_np = field['part'].astype(np.int64)
+            if part_np.shape != (n_tot,) or np.any((part_np < 0) | (part_np > PART_NECK)):
+                raise ValueError("Invalid fitted tissue labels")
+            if not np.isin(part_np[is_hair_static], (PART_SKIN, PART_HAIR, PART_EAR, PART_NECK)).all():
+                raise ValueError("Rigid support on an articulated region")
+            if np.any((part_np == PART_HAIR) & ~is_hair_static):
+                raise ValueError("Hair requires bone weights")
+            self.rigid_count = n_tot - n_dyn
+            bary = field["bary"][n_dyn:]
+            if (bary.shape != (self.rigid_count, 3) or (bary < -1e-5).any()
+                    or not np.allclose(bary.sum(1), 1, atol=2.e-5)):
+                raise ValueError("Invalid carrier coordinates")
+            neck = (rig.W_lbs_np[0][F_np[face_np[n_dyn:]]] * bary).sum(1).clip(0, 1)
+            self.register_buffer('rigid_neck', torch.as_tensor(neck, device=dev, dtype=torch.float32), persistent=False)
         # Re-anchor any kind==3 eye splat to its nearest eye_interiors triangle so eye splats always ride official eye LBS
         eye_int_faces = np.flatnonzero(rig.tri_part_np == PART_EYE_INNER)
         sel_eye = np.flatnonzero(part_np == PART_EYE_INNER)
-        _, nn_e = cKDTree(tri_c[eye_int_faces]).query(x_np[sel_eye])
-        face_np[sel_eye] = eye_int_faces[nn_e]
+        if not self.registered:
+            _, nn_e = cKDTree(tri_c[eye_int_faces]).query(x_np[sel_eye])
+            face_np[sel_eye] = eye_int_faces[nn_e]
+        elif not np.isin(face_np[sel_eye], eye_int_faces).all():
+            raise ValueError("Iris binding is outside the eye")
 
         covered_eye = np.isin(eye_int_faces, face_np[sel_eye])
         missing_eye = eye_int_faces[~covered_eye]
@@ -187,7 +211,7 @@ class SurfHeadAvatar(nn.Module):
             bright_sclera = eye_cols[eye_cols.mean(1) >= np.quantile(eye_cols.mean(1),.8)]
         sclera_rgb = np.median(bright_sclera, axis=0)
         extra_lists = []
-        if len(missing_eye) > 0:
+        if not self.registered and len(missing_eye) > 0:
             n_m = len(missing_eye)
             pts_m = tri_c[missing_eye]
             n_tri = rig.n_c.cpu().numpy()[missing_eye]
@@ -203,30 +227,31 @@ class SurfHeadAvatar(nn.Module):
                                 np.broadcast_to(sclera_rgb, (n_m, 3)).copy(), np.zeros((n_m, 15, 3), np.float32),
                                 missing_eye, np.full(n_m, PART_EYE_INNER, np.int64)))
 
-        # Populate GNM v4's exact official outer wet cornea dome (corneas.npz + anterior wet sclera_exteriors)
-        cornea_faces = np.flatnonzero(rig.tri_part_np == PART_CORNEA)
-        c_pts = tri_c[cornea_faces]
-        side_c = (c_pts[:, 0] > 4.0).astype(int)
-        eye_ctr_c = np.where(side_c[:, None] == 0, rig.J_rest_np[3], rig.J_rest_np[2])
-        c_norm = c_pts - eye_ctr_c
-        c_norm /= np.maximum(1e-8, np.linalg.norm(c_norm, axis=1, keepdims=True))
-        if 'corneas' in rig.G:
-            is_true_cornea = rig.G['corneas'][F_np[cornea_faces]].any(1)
-            front_c = is_true_cornea | (c_norm[:, 2] < -0.55)
-        else:
-            front_c = c_norm[:, 2] < -0.25
-        cornea_faces = cornea_faces[front_c]
-        c_pts = c_pts[front_c]
-        c_norm = c_norm[front_c]
-        k_cor = rig.k_c.cpu().numpy()[cornea_faces]
-        x_c = np.cross(np.array([[0.0, 1.0, 0.001]]), c_norm)
-        x_c /= np.maximum(1e-8, np.linalg.norm(x_c, axis=1, keepdims=True))
-        y_c = np.cross(c_norm, x_c)
-        q_cor = Rotation.from_matrix(np.stack([x_c, y_c, c_norm], axis=-1)).as_quat()[:, [3, 0, 1, 2]].astype(np.float32)
-        s_cor = np.stack([k_cor * 0.65, k_cor * 0.65, np.full(len(cornea_faces), 1e-4)], axis=-1).astype(np.float32)
-        extra_lists.append((c_pts, q_cor, s_cor, np.full(len(cornea_faces), 0.12, np.float32),
-                            np.zeros((len(cornea_faces), 3), np.float32), np.zeros((len(cornea_faces), 15, 3), np.float32),
-                            cornea_faces, np.full(len(cornea_faces), PART_CORNEA, np.int64)))
+        if not self.registered:
+            # Populate GNM v4's exact official outer wet cornea dome (corneas.npz + anterior wet sclera_exteriors)
+            cornea_faces = np.flatnonzero(rig.tri_part_np == PART_CORNEA)
+            c_pts = tri_c[cornea_faces]
+            side_c = (c_pts[:, 0] > 4.0).astype(int)
+            eye_ctr_c = np.where(side_c[:, None] == 0, rig.J_rest_np[3], rig.J_rest_np[2])
+            c_norm = c_pts - eye_ctr_c
+            c_norm /= np.maximum(1e-8, np.linalg.norm(c_norm, axis=1, keepdims=True))
+            if 'corneas' in rig.G:
+                is_true_cornea = rig.G['corneas'][F_np[cornea_faces]].any(1)
+                front_c = is_true_cornea | (c_norm[:, 2] < -0.55)
+            else:
+                front_c = c_norm[:, 2] < -0.25
+            cornea_faces = cornea_faces[front_c]
+            c_pts = c_pts[front_c]
+            c_norm = c_norm[front_c]
+            k_cor = rig.k_c.cpu().numpy()[cornea_faces]
+            x_c = np.cross(np.array([[0.0, 1.0, 0.001]]), c_norm)
+            x_c /= np.maximum(1e-8, np.linalg.norm(x_c, axis=1, keepdims=True))
+            y_c = np.cross(c_norm, x_c)
+            q_cor = Rotation.from_matrix(np.stack([x_c, y_c, c_norm], axis=-1)).as_quat()[:, [3, 0, 1, 2]].astype(np.float32)
+            s_cor = np.stack([k_cor * 0.65, k_cor * 0.65, np.full(len(cornea_faces), 1e-4)], axis=-1).astype(np.float32)
+            extra_lists.append((c_pts, q_cor, s_cor, np.full(len(cornea_faces), 0.12, np.float32),
+                                np.zeros((len(cornea_faces), 3), np.float32), np.zeros((len(cornea_faces), 15, 3), np.float32),
+                                cornea_faces, np.full(len(cornea_faces), PART_CORNEA, np.int64)))
 
         if extra_lists:
             x_np = np.concatenate([x_np] + [e[0] for e in extra_lists], axis=0)
@@ -267,12 +292,18 @@ class SurfHeadAvatar(nn.Module):
         self.register_buffer('part_id', torch.as_tensor(part_np, dtype=torch.long, device=dev))
         self.register_buffer('vis_ema', torch.zeros(len(face_np), dtype=torch.float32, device=dev))
         self.register_buffer('bg', torch.as_tensor(BG_RGB, dtype=torch.float32, device=dev))
-        self.register_buffer('eps_pos_tbl', REG_EPS_POS.to(dev))
-        self.register_buffer('eps_scale_tbl', REG_EPS_SCALE.to(dev))
-        self.register_buffer('lam_pos_tbl', REG_LAM_POS.to(dev))
-        self.register_buffer('is_surf_tbl', PART_IS_SURF.to(dev))
-        self.register_buffer('max_scale_tbl', MAX_WORLD_SCALE_MM.to(dev))
-        self.register_buffer('max_def_scale_tbl', MAX_DEFORM_SCALE_MM.to(dev), persistent=False)
+        def table(original):
+            # Fitted ears and neck are tissue, including on bone-bound
+            # primitives whose full three-dimensional scales are kept below.
+            if self.registered:
+                original = torch.cat((original, original[PART_SKIN].expand(2)))
+            return original.to(dev)
+        self.register_buffer('eps_pos_tbl', table(REG_EPS_POS))
+        self.register_buffer('eps_scale_tbl', table(REG_EPS_SCALE))
+        self.register_buffer('lam_pos_tbl', table(REG_LAM_POS))
+        self.register_buffer('is_surf_tbl', table(PART_IS_SURF))
+        self.register_buffer('max_scale_tbl', table(MAX_WORLD_SCALE_MM))
+        self.register_buffer('max_def_scale_tbl', table(MAX_DEFORM_SCALE_MM), persistent=False)
         self.register_buffer('sclera_target', torch.as_tensor(sclera_rgb, dtype=torch.float32, device=dev))
         self.register_buffer('mu_init', self.mu_local.detach().clone())
         self.register_buffer('ls_init', self.log_s_local.detach().clone())
@@ -300,7 +331,8 @@ class SurfHeadAvatar(nn.Module):
 
         if self.volumetric:
             # The attached free-space population is fixed throughout growth.
-            self.register_buffer('free_scales', torch.as_tensor(s_np[part_np == PART_HAIR],
+            free = is_hair_static if self.registered else (part_np == PART_HAIR)
+            self.register_buffer('free_scales', torch.as_tensor(s_np[free],
                                   dtype=torch.float32, device=dev), persistent=False)
         self.rebuild_index_buffers()
         print(f'SurfHeadAvatar initialized: N={len(face_np)} splats '
@@ -314,16 +346,29 @@ class SurfHeadAvatar(nn.Module):
         """Precompute static LongTensor indices for rigid hair, dynamic face, inner eyes & cornea (zero runtime syncs)."""
         eye_idx = torch.nonzero(self.part_id == PART_EYE_INNER, as_tuple=False).reshape(-1)
         if self.volumetric:
-            free = torch.nonzero(self.part_id == PART_HAIR, as_tuple=False).reshape(-1)
+            if getattr(self, 'registered', False):
+                start = len(self.part_id) - self.rigid_count
+                free = torch.arange(start, len(self.part_id), device=self.part_id.device)
+            else:
+                free = torch.nonzero(self.part_id == PART_HAIR, as_tuple=False).reshape(-1)
             self.register_buffer('free_idx', free.contiguous(), persistent=False)
-        tri_c_x = self.rig.T_c[self.binding[eye_idx], 0]
-        self.register_buffer('eye_right_idx', eye_idx[tri_c_x <= 4.0].contiguous(), persistent=False)
-        self.register_buffer('eye_left_idx', eye_idx[tri_c_x > 4.0].contiguous(), persistent=False)
+        if getattr(self, 'registered', False):
+            left_group = torch.as_tensor(self.rig.G['left_eye'], device=self.part_id.device)
+            left = left_group[self.rig.F[self.binding[eye_idx]]].all(1)
+        else:
+            left = self.rig.T_c[self.binding[eye_idx], 0] > 4.0
+        self.register_buffer('eye_right_idx', eye_idx[~left].contiguous(), persistent=False)
+        self.register_buffer('eye_left_idx', eye_idx[left].contiguous(), persistent=False)
         self.register_buffer(
             'cornea_idx',
             torch.nonzero(self.part_id == PART_CORNEA, as_tuple=False).reshape(-1).contiguous(),
             persistent=False,
         )
+        if getattr(self, 'registered', False):
+            self.register_buffer('hair_idx', free, persistent=False)
+            self.register_buffer('face_idx', torch.arange(start, device=free.device), persistent=False)
+            self.register_buffer('hair_neck_w', self.rigid_neck, persistent=False)
+            return
         # 4-Zone Rigid Hair Binding: ALL PART_HAIR splats + dark upper-forehead bangs wisps (y < -36mm, lum < 0.22)
         with torch.no_grad():
             b = self.binding
@@ -363,13 +408,27 @@ class SurfHeadAvatar(nn.Module):
         U_b = U_f @ rodrigues(dlog)
         P_b = (w[..., None, None] * P_nbr).sum(dim=1)
         J_b = U_b @ P_b
+        if getattr(self, 'registered', False):
+            # An identity neighborhood should return *exactly* identity. Use
+            # the complete footprint of the Jacobian stencil, not a part mask.
+            changed = (V_def != self.rig.V_rest).any(1)[self.rig.F].any(1)
+            moved = (changed[nbr] & (self.rig.nbr_mask > .5)).any(1)
+            identity = torch.eye(3, device=V_def.device, dtype=V_def.dtype)
+            J_b = torch.where(moved[:, None, None], J_b, identity)
+            U_b = torch.where(moved[:, None, None], U_b, identity)
         return J_b, U_b, T_def, k_def
 
     def forward_field(self, expr: torch.Tensor, gaze_deg: torch.Tensor, W: torch.Tensor,
                       joint_rot: torch.Tensor = None, translation: torch.Tensor = None,
                       sh_degree: int = 3, slide_lids: bool = True, neutral_fast: bool = False,
-                      deltas=None, openxr_68: torch.Tensor = None):
-        """Evaluate posed 2DGS surfels + rigid head-bone hair + canonical SH + Snell cornea refraction + Lid AO + Stage 2."""
+                      deltas=None, openxr_68: torch.Tensor = None,
+                      *, geometry_only: bool = False):
+        """Evaluate attached splats.
+
+        In geometry-only mode the centres are physical locations, independent
+        of the camera. Colour is None. A separate material pass handles
+        refraction and reflection at the posed eye surface.
+        """
         V_def, t_world, R_world = self.rig.forward(
             expr, gaze_deg, joint_rot, translation, slide_lids=slide_lids, openxr_68=openxr_68
         )
@@ -416,6 +475,23 @@ class SurfHeadAvatar(nn.Module):
                 s_cap_def=s_cap_def_f,
             )
 
+            if self.registered:
+                # Transport centres by their own triangle. Only the footprint
+                # blends neighbor frames, avoiding sliding on narrow margins.
+                edge, _, _, _ = self.rig.triangle_frames(V_def)
+                affine = edge @ self.rig.E_c_inv
+                moved = (V_def != self.rig.V_rest).any(1)[self.rig.F].any(1)
+                shift = (affine[bf] @ p_local_world[f_idx, :, None]).squeeze(-1)
+                m_f = T_def[bf] + torch.where(moved[bf, None], shift, p_local_world[f_idx])
+                footprint = (moved[self.rig.nbr_idx] & (self.rig.nbr_mask > .5)).any(1)
+                untouched = ~footprint[bf, None]
+                # The identity covariance already has a valid factor. Running
+                # the eigensolver on a circular one creates a spurious split.
+                q_f = torch.where(untouched, rotmat_to_quat(R_c_splat[f_idx]), q_f)
+                sc_f = torch.cat((torch.where(untouched, s_uv_c[f_idx], sc_f[:, :2]), sc_f[:, 2:]), 1)
+                n_f = torch.where(untouched, R_c_splat[f_idx, :, 2], n_f)
+                ec_f = torch.where(untouched[:, 0], 0., ec_f)
+
             bh = b[h_idx]
             x_rest_h = self.rig.T_c[bh] + p_local_world[h_idx]
             R_head = R_world[1]
@@ -423,8 +499,18 @@ class SurfHeadAvatar(nn.Module):
             R_neck = R_world[0]
             t_neck = t_world[0] - R_neck @ self.rig.J_rest[0]
             wn = self.hair_neck_w[:, None]
-            m_h = (1.0 - wn) * (x_rest_h @ R_head.T + t_head[None, :]) + wn * (x_rest_h @ R_neck.T + t_neck[None, :])
-            R_def_h = torch.einsum('ij,njk->nik', R_head, R_c_splat[h_idx])
+            head = x_rest_h @ R_head.T + t_head[None, :]
+            neck = x_rest_h @ R_neck.T + t_neck[None, :]
+            if self.registered:
+                # Interpolate the displacement. A weighted sum changes the
+                # last bits even when both rigid transforms are identity.
+                m_h = torch.lerp(head, neck, wn)
+                arc = so3_log((R_head.T @ R_neck)[None])
+                frame = R_head @ rodrigues(wn * arc)
+                R_def_h = frame @ R_c_splat[h_idx]
+            else:
+                m_h = (1.0 - wn) * head + wn * neck
+                R_def_h = torch.einsum('ij,njk->nik', R_head, R_c_splat[h_idx])
             q_h = rotmat_to_quat(R_def_h)
             sc_h = torch.cat([s_uv_c[h_idx], torch.full_like(s_uv_c[h_idx, :1], 1e-4)], dim=-1)
             n_h = R_def_h[:, :, 2]
@@ -438,10 +524,16 @@ class SurfHeadAvatar(nn.Module):
             n_def = torch.empty((N, 3), device=V_def.device, dtype=V_def.dtype)
             n_def = n_def.index_copy(0, f_idx, n_f).index_copy(0, h_idx, n_h)
             U_splat = torch.empty((N, 3, 3), device=V_def.device, dtype=V_def.dtype)
-            U_splat = U_splat.index_copy(0, f_idx, U_b[bf]).index_copy(0, h_idx, R_head[None].expand(len(h_idx), 3, 3))
+            carrier = frame if self.registered else R_head[None].expand(len(h_idx), 3, 3)
+            U_splat = U_splat.index_copy(0, f_idx, U_b[bf]).index_copy(0, h_idx, carrier)
             eps_comp = torch.zeros(N, device=V_def.device, dtype=V_def.dtype).index_copy(0, f_idx, ec_f)
 
         opacities = self.op_logit.sigmoid()
+        if geometry_only:
+            if self.volumetric:
+                from .volume_parent import thickness
+                scales = thickness(scales, self.free_idx, self.free_scales)
+            return means, quats, scales, opacities, None, V_def, delta_reg
 
         # Camera center in world (capture) space: W maps world->cam (x_cam = R_w x + t_w => C = -R_w^T t_w)
         cam_pos = -(W[:3, :3].T @ W[:3, 3])
@@ -460,7 +552,12 @@ class SurfHeadAvatar(nn.Module):
             local_dir = torch.einsum('nij,nj->ni', R_c_splat_base, v_rot)
 
         sh_all = torch.cat([self.sh0, self.shN], dim=1)  # (N, 16, 3)
-        from gsplat.cuda._wrapper import spherical_harmonics
+        if local_dir.device.type == 'cpu':
+            from ..model import eval_sh_degree3
+            def spherical_harmonics(degree, rays, coeffs):
+                return eval_sh_degree3(coeffs[:, 0], coeffs[:, 1:(degree+1)**2], rays)
+        else:
+            from gsplat.cuda._wrapper import spherical_harmonics
         colors = spherical_harmonics(sh_degree, local_dir, sh_all)
         if d_rgb_dc is not None:
             colors = colors + d_rgb_dc

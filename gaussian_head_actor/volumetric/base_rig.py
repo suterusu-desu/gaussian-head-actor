@@ -46,17 +46,19 @@ PART_TEETH_UPPER = 9
 PART_TEETH_LOWER = 10
 PART_TONGUE = 11
 PART_LASH = 12
-NUM_PARTS = 13
+PART_EAR = 13
+PART_NECK = 14
+NUM_PARTS = 15
 
 
 from gaussian_capture.geometry import (
-    det_3x3_closed,
-    inv_3x3_closed,
-    polar_decompose_3x3,
-    quat_to_rotmat,
+    det_3x3_closed as det_3x3_closed,
+    inv_3x3_closed as inv_3x3_closed,
+    polar_decompose_3x3 as polar_decompose_3x3,
+    quat_to_rotmat as quat_to_rotmat,
     rodrigues,
-    rotmat_to_quat,
-    so3_log,
+    rotmat_to_quat as rotmat_to_quat,
+    so3_log as so3_log,
 )
 
 
@@ -116,6 +118,8 @@ class OfficialGNMRig:
                     self.G[name] = d[name] > 0.5
 
         self.contact = None
+        self.registered = "joint_bind" in s
+        self.closure = None
         contact = False
         if ctx.rest_mesh is not None and ctx.rest_mesh.is_file():
             with np.load(ctx.rest_mesh, allow_pickle=False) as rm:
@@ -129,6 +133,14 @@ class OfficialGNMRig:
         self.parents = m["joint_parent_indices"].astype(np.int64).tolist()
         self.J_reg_np = m["joint_regressor"].astype(np.float32)
         self.J_rest_np = (self.J_reg_np @ self.V_rest_np).astype(np.float32)
+        if self.registered:
+            convention = str(s["joint_bind"])
+            if convention not in ("gnm", "gaussian-head-actor", "gaussian-head"):
+                raise ValueError("Invalid joint binding convention")
+            if convention == "gnm":
+                # A fitted subject has already evaluated the native joint
+                # identity model. Regress only a subsequent rest correction.
+                self.J_rest_np = (s["joints"] + self.J_reg_np @ (self.V_rest_np - s["v"])).astype(np.float32)
         self.tri_uvs_np = m["triangle_uvs"].astype(np.float32)
         self.mirror_np = m["mirror_indices"].astype(np.int64)
 
@@ -149,6 +161,9 @@ class OfficialGNMRig:
                 if nm in self.openxr_names:
                     ec_mask[self.openxr_names.index(nm)] = 1.0
             self.openxr_eye_close_mask = torch.as_tensor(ec_mask, dtype=torch.float32, device=self.device)
+            if self.registered and "blink_rows" in oxr:
+                from .registered import LidMotion
+                self.closure = LidMotion(oxr, self.openxr_names, self.openxr_W, self.G, len(self.V_rest_np))
 
         self.eye_rims = ordered_eye_rims(self.V_rest_np, self.F_np, self.G)
         self.tri_part_np = self._classify_triangles()
@@ -188,6 +203,11 @@ class OfficialGNMRig:
             (torch.as_tensor(u, dtype=torch.long, device=dev), torch.as_tensor(lo, dtype=torch.long, device=dev))
             for (u, lo) in self.eye_rims
         ]
+        if self.closure is not None:
+            from .registered import GlobeContact
+            self.globe_contact = GlobeContact(self.V_rest, self.J_rest, self.G)
+            self.eye_rim_tensors = self.closure.rims
+            self.eye_rims = [(u.cpu().numpy(), l.cpu().numpy()) for u, l in self.eye_rim_tensors]
         self.sticky_up = torch.as_tensor(STICKY_UPPER_LIP_GRID, dtype=torch.long, device=dev)
         self.sticky_lo = torch.as_tensor(STICKY_LOWER_LIP_GRID, dtype=torch.long, device=dev)
 
@@ -333,7 +353,7 @@ class OfficialGNMRig:
     def _classify_triangles(self) -> np.ndarray:
         F, G, V = self.F_np, self.G, self.V_rest_np
         part = np.full(len(F), PART_SKIN, dtype=np.int64)
-        part[G["ears"][F].any(1)] = PART_HAIR
+        part[G["ears"][F].any(1)] = PART_EAR if self.registered else PART_HAIR
         part[G["mouth_sock"][F].any(1)] = PART_MOUTH_SOCK
         part[G["upper_teeth_and_gums"][F].all(1)] = PART_TEETH_UPPER
         part[G["lower_teeth_and_gums"][F].all(1)] = PART_TEETH_LOWER
@@ -437,7 +457,13 @@ class OfficialGNMRig:
         slide_lids: bool = True,
         openxr_68: torch.Tensor | None = None,
     ):
-        if openxr_68 is not None and self.openxr_basis_cap is not None and self.openxr_W is not None:
+        if self.closure is not None:
+            nonblink, amount = self.closure.separate(expr, self.openxr_W, openxr_68)
+            e = torch.cat([nonblink[:350].clamp(-FACE_LIMIT, FACE_LIMIT),
+                           nonblink[350:382].clamp(-14., 14.), nonblink[382:].clamp(-3.5, 3.5)])
+            offset = self.closure.condition(nonblink, openxr_68, (e @ self.B_exp).view(-1, 3))
+            V_bind = self.closure.pose(self.V_rest, offset, amount)
+        elif openxr_68 is not None and self.openxr_basis_cap is not None and self.openxr_W is not None:
             ec = openxr_68 * self.openxr_eye_close_mask
             rest = openxr_68 * (1.0 - self.openxr_eye_close_mask)
             e_oxr = self.openxr_to_expr(rest)
@@ -461,25 +487,31 @@ class OfficialGNMRig:
         R_loc = rodrigues(rot)
         t_zero = torch.zeros(3, device=self.device, dtype=V_bind.dtype) if translation is None else translation
         J = self.J_rest
-        R_w = [None] * 4
-        t_w = [None] * 4
-        for j in range(4):
-            p = self.parents[j]
-            if p < 0:
-                R_w[j] = R_loc[j]
-                t_w[j] = J[j] + t_zero
-            else:
-                R_w[j] = R_w[p] @ R_loc[j]
-                t_w[j] = R_w[p] @ (J[j] - J[p]) + t_w[p]
+        R_w = []
+        for j, parent in enumerate(self.parents):
+            R_w.append(R_loc[j] if parent < 0 else R_w[parent] @ R_loc[j])
         R_world = torch.stack(R_w, dim=0)
-        t_world = torch.stack(t_w, dim=0)
+        if self.closure is not None:
+            from .registered import displacement_skinning, joint_positions
 
-        t_b2w = t_world - torch.einsum("jkl,jl->jk", R_world, J)
-        R_v = torch.einsum("jv,jkl->vkl", self.W_lbs, R_world)
-        t_v = torch.einsum("jv,jk->vk", self.W_lbs, t_b2w)
-        V_world = torch.einsum("vkl,vl->vk", R_v, V_bind) + t_v
+            t_world = joint_positions(J, self.parents, R_world, t_zero)
+            if slide_lids:
+                V_bind = self.globe_contact.pose(V_bind, R_loc)
+            V_world = displacement_skinning(V_bind, J, self.W_lbs, self.parents, R_world, t_zero)
+        else:
+            t_w = []
+            for j, parent in enumerate(self.parents):
+                if parent < 0:
+                    t_w.append(J[j] + t_zero)
+                else:
+                    t_w.append(R_w[parent] @ (J[j] - J[parent]) + t_w[parent])
+            t_world = torch.stack(t_w, dim=0)
+            t_b2w = t_world - torch.einsum("jkl,jl->jk", R_world, J)
+            R_v = torch.einsum("jv,jkl->vkl", self.W_lbs, R_world)
+            t_v = torch.einsum("jv,jk->vk", self.W_lbs, t_b2w)
+            V_world = torch.einsum("vkl,vl->vk", R_v, V_bind) + t_v
 
-        if slide_lids:
+        if slide_lids and self.closure is None:
             delta_lid = torch.zeros_like(V_world)
             for side in ("right", "left"):
                 idx = self.eyelid_keepabove[side]

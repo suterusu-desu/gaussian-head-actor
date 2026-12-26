@@ -13,21 +13,21 @@ from scipy.spatial.transform import Rotation
 
 import gaussian_capture.freespace as _gc_freespace
 from gaussian_capture.freespace import (
-    FeatureLoss,
-    PLAIN,
-    PhotographicBacking,
-    Refinement,
-    ViewGate,
-    _draw_freespace,
+    FeatureLoss as FeatureLoss,
+    PLAIN as PLAIN,
+    PhotographicBacking as PhotographicBacking,
+    Refinement as Refinement,
+    ViewGate as ViewGate,
+    _draw_freespace as _draw_freespace,
     _mesh_frames,
     _unit,
-    ensure_gsplat,
-    make_optimizer,
-    random_backdrop,
+    ensure_gsplat as ensure_gsplat,
+    make_optimizer as make_optimizer,
+    random_backdrop as random_backdrop,
     snap_to_triangles,
-    train_freespace_3dgs,
-    upgrade_freespace_sh3,
-    usable_points,
+    train_freespace_3dgs as train_freespace_3dgs,
+    upgrade_freespace_sh3 as upgrade_freespace_sh3,
+    usable_points as usable_points,
 )
 
 

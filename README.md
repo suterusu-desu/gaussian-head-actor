@@ -15,6 +15,8 @@ gaussian-gnm-fit    ──►  shaped GNM v4 mesh + unbroken rig + lookdev
 
 Companion repositories: [gaussian-capture](https://github.com/suterusu-desu/gaussian-capture) · [gaussian-gnm-fit](https://github.com/suterusu-desu/gaussian-gnm-fit) · [gaussian-hair-groom](https://github.com/suterusu-desu/gaussian-hair-groom). Export any run's calibrated neutral cameras, splats, and frames as a `splat-bundle` with `gaussian-head-actor export-bundle <run_dir> --out <bundle_dir> --save-frames`.
 
+Already have a calibrated volume and a fitted v4 head? [Bind them directly](docs/BINDING.md) with `gaussian-head-actor from-bundle`.
+
 ## Install
 
 Requires Git, [uv](https://docs.astral.sh/uv/), Python 3.12 or newer, and about 1 GB of disk space for the base install. Clone [gaussian-capture](https://github.com/suterusu-desu/gaussian-capture) alongside this repository:

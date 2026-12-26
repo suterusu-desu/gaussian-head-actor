@@ -234,6 +234,24 @@ def test_reference_pose_keeps_the_neutral_head():
     )
 
 
+def test_registered_export_preserves_rest_and_rotates_weighted_strands():
+    model = head()
+    model.registered = True
+    table, mesh, faces, spec = describe(model)
+    rest = mesh["POSITION"]
+    head_pose = np.eye(4)
+    neck = np.eye(4)
+    x, axes, size = export.pose(table, faces, spec, rest, rest, head_pose, neck)
+    np.testing.assert_array_equal(x, table["POSITION"])
+    np.testing.assert_array_equal(size, table[f"{export.SPLATS}:SCALE"])
+    neck[:3, :3] = Rotation.from_rotvec([0.0, 0.4, 0.0]).as_matrix()
+    _, frames, _ = export.pose(table, faces, spec, rest, rest, head_pose, neck)
+    idx = model.hair_idx.numpy()
+    weight = model.hair_neck_w.numpy()
+    swing = Rotation.from_rotvec(weight[:, None] * [0.0, 0.4, 0.0]).as_matrix()
+    np.testing.assert_allclose(frames[idx], swing @ axes[idx], atol=1e-6)
+
+
 def test_harmonics_keep_the_colour_of_every_direction():
     model = head()
     table = describe(model)[0]
