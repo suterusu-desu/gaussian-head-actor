@@ -32,9 +32,6 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial.transform import Rotation
-
-CONTRACT = "gaussian-head.splats/1"
 from gaussian_capture.export import (
     C0,
     CODES,
@@ -42,14 +39,17 @@ from gaussian_capture.export import (
     MIRROR,
     SPLATS,
     TYPES,
-    covariance as covariance,
     flip_rotation,
     frames,
     mesh_frames,
     triangle_frames,
     write_ply,
 )
+from gaussian_capture.export import covariance as _covariance
+from scipy.spatial.transform import Rotation
 
+CONTRACT = "gaussian-head.splats/1"
+covariance = _covariance
 MATERIAL = {
     "albedo": 3,
     "roughness": 1,
@@ -229,8 +229,11 @@ def pose(attributes, faces, contract, rest, posed, head, neck):
     root = np.sqrt((aa - bb) ** 2 + 4 * ab**2)
     size = np.sqrt(np.stack((aa + bb + root, aa + bb - root), 1).clip(0) / 2)
     low, high = scale[:, :2].min(1), scale[:, :2].max(1)
+    # Fitted support factors are applied after the world-space scale clamps.
+    # Pre-scaled footprints transport linearly, and the clamps scale with them.
+    factor = attributes.get("_SUPPORT_FACTOR", 1.0)
     limit = np.minimum(
-        skin["stretch"][1] * high, np.take(skin["largest"], attributes["_PART"])
+        skin["stretch"][1] * high, factor * np.take(skin["largest"], attributes["_PART"])
     )
     size = np.minimum(
         np.maximum(size, skin["stretch"][0] * low[:, None]), limit[:, None]
@@ -240,7 +243,7 @@ def pose(attributes, faces, contract, rest, posed, head, neck):
     normal, first = unit(np.cross(a, b)), unit(np.cos(angle) * a + np.sin(angle) * b)
     turned = np.stack((first, np.cross(normal, first), normal), -1)
     share, least = skin["thickness"]
-    size = np.c_[size, (share * size.min(1)).clip(least)]
+    size = np.c_[size, (share * size.min(1)).clip(least * factor)]
 
     rigid = attributes["_RIGID"].astype(float)
     still = rigid.sum(1) > 0.5
@@ -484,6 +487,11 @@ def check(attributes, mesh, faces, contract):
         unit(rotation) & unit(attributes["_LOCAL_ROTATION"]), "rotation not normalized"
     )
     test(scale > 0, "flat or negative scale")
+    if "_SUPPORT_FACTOR" in attributes:
+        factor = attributes["_SUPPORT_FACTOR"]
+        test(factor.shape == (n,) and np.all(factor > 0), "invalid support factor")
+    if "_SHADING_NORMAL" in attributes:
+        test(unit(attributes["_SHADING_NORMAL"]), "invalid shading normal")
     test((opacity >= 0) & (opacity <= 1), "opacity outside 0 to 1")
     number = attributes["_SPLAT_ID"].astype(np.uint32) @ np.array([1, 65536], np.uint32)
     test(len(np.unique(number)) == n, "splat numbers repeat")

@@ -35,6 +35,14 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("--eye-views", type=int, default=156)
     inv.add_argument("--measure-key", action=argparse.BooleanOptionalAction, default=True)
 
+    deliver = sub.add_parser(
+        "neutral-export", help="Check and export a bound neutral with intrinsic material"
+    )
+    deliver.add_argument("actor", type=Path)
+    deliver.add_argument("material", type=Path)
+    deliver.add_argument("--out", type=Path, required=True, help="New GLB file")
+    deliver.add_argument("--ply", action="store_true", help="Also write unlit 3DGS PLY")
+
     photo = sub.add_parser(
         "neutral-render", help="Render the fitted studio or a new physical lamp"
     )
@@ -314,6 +322,10 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
         from .raw.intrinsics import fit_neutral
 
         return fit_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-export":
+        from .volumetric.relight.delivery import export_neutral
+
+        return export_neutral(args.actor, args.material, out=args.out, ply=args.ply)
     if op == "neutral-render":
         from .raw.intrinsics import render_neutral
 

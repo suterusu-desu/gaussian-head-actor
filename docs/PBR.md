@@ -96,3 +96,29 @@ Check under hair, behind ears, inside the nose and on the folded upper lid
 where the photographs constrain appearance weakly. Reserve entire motions
 as an independent test if the capture permits. A neutral-only solution
 does not establish expression fidelity.
+
+## Export for an engine
+
+```sh
+gaussian-head-actor neutral-export actor/actor.json lighting.npz --out neutral.glb --ply
+```
+
+This command runs on CPU and reads both files back for validation. The GLB
+contains the [registered carrier and standard attachment data](ENGINE_EXPORT.md),
+intrinsic channels and a display-encoded preview of unlit reflectance. The
+optional PLY carries just the same static points and unlit preview. Its
+log-odds representation clips opacity to [0.000001, 0.999999].
+
+- `_SHADING_NORMAL` and `_FIBER_AXIS` are rest-space directions in glTF
+  axes. The fiber vector is zero outside hair. `_NORMAL_OFFSET` is a
+  carrier-frame approximation near grazing or folded tissue.
+- `_DIFFUSE_BIAS` is the bounded first moment in the same rest axes. Rotate
+  it with the local material frame and use it on both light and view paths.
+- `_SUPPORT_FACTOR` is already included in the file's standard deviations.
+  As in `splat_export.pose`, apply it to world-space thickness and size
+  limits as well when deforming those footprints.
+- `source_sha256` identifies the lighting archive and
+  `lighting.binding_sha256` identifies its binding. Keep both with the GLB.
+  A generic point viewer displays the preview without wet-eye optics,
+  sensor integration, light-space transmittance or live rig controls.
+  Use `neutral-render` for a physically illuminated reference.

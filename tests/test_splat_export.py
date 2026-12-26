@@ -318,3 +318,59 @@ def test_ply_holds_the_same_splats(tmp_path):
     np.testing.assert_allclose(
         rows["f_rest_16"], table["KHR_gaussian_splatting:SH_DEGREE_1_COEF_1"][:, 1]
     )
+
+
+def test_filter_size_is_applied_after_transport():
+    model = head()
+    model.registered = True
+    table, mesh, faces, spec = describe(model)
+    rest = mesh["POSITION"]
+    posed = rest * [2.3, 0.2, 1.3]
+    args = (faces, spec, rest, posed, np.eye(4), np.eye(4))
+    x, _, size = export.pose(table, *args)
+    factor = np.linspace(0.7, 1.2, len(x))
+    table["_SUPPORT_FACTOR"] = factor
+    table[f"{export.SPLATS}:SCALE"] *= factor[:, None]
+    resized, _, scale = export.pose(table, *args)
+    np.testing.assert_array_equal(x, resized)
+    np.testing.assert_allclose(scale, factor[:, None] * size, rtol=1e-6)
+    factor[0] = 0
+    assert "invalid support factor" in export.check(table, mesh, faces, spec)
+
+
+def test_neutral_delivery_checks_before_publishing(tmp_path):
+    from gaussian_head_actor.volumetric.relight import delivery
+
+    out = tmp_path / "neutral.glb"
+    data = describe(head(), **material(400))
+    data[3]["source_sha256"] = "e" * 64
+    data[0]["_SHADING_NORMAL"] = data[0]["NORMAL"].copy()
+    delivery._write(data, out, True)
+    back = export.read_glb(out)
+    assert export.check(*back) == []
+    assert back[3]["source_sha256"] == "e" * 64
+    assert set(tmp_path.iterdir()) == {out, out.with_suffix(".ply")}
+    data[0]["_SHADING_NORMAL"][0] = 0
+    bad = tmp_path / "bad.glb"
+    with pytest.raises(ValueError, match="shading normal"):
+        delivery._write(data, bad, True)
+    assert not bad.exists()
+    assert not bad.with_suffix(".ply").exists()
+    with pytest.raises(ValueError, match="fresh"):
+        delivery.export_neutral(None, None, out=out)
+
+
+def test_neutral_delivery_cli_and_normal_projection():
+    from gaussian_head_actor.cli import build_parser
+    from gaussian_head_actor.volumetric.relight.delivery import _slopes
+
+    args = build_parser().parse_args(
+        ["neutral-export", "bind.json", "material.npz", "--out", "result.glb", "--ply"]
+    )
+    assert args.ply and args.actor.suffix == ".json"
+    table = describe(head())[0]
+    n = table["NORMAL"]
+    t = table["TANGENT"][:, :3]
+    u = n + 0.25 * t - 0.1 * np.cross(n, t)
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    np.testing.assert_allclose(_slopes(u, table), np.tile([0.25, -0.1], (len(n), 1)), atol=1e-6)
