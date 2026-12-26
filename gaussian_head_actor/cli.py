@@ -27,6 +27,16 @@ def build_parser() -> argparse.ArgumentParser:
         bind.add_argument("--" + arg, required=True, type=Path)
     bind.add_argument("--density", type=float, default=4.0, help="Exterior samples per square millimetre")
     bind.add_argument("--envelope", action="store_true", help="Sample the entire fitted skin and trim at the observed bust edge")
+    bind.add_argument(
+        "--contour-frames",
+        type=Path,
+        help="Use raw calibrated RGB frames (uint8 .npy) for one continuous open bust cut with --envelope",
+    )
+    bind.add_argument(
+        "--socket-lining",
+        action="store_true",
+        help="Add registered posterior eyelid tissue for oblique eye coverage",
+    )
     bind.add_argument("--workers", type=int, default=4)
     bind.add_argument("--seed", type=int, default=31)
 
@@ -409,7 +419,7 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             "output": str(args.out.resolve()),
             "preset": args.preset,
             "resolution": args.resolution,
-            "gaussians": int(len(stage.A.x)),
+            "gaussians": len(stage.A.x),
         }
     if op == "volumetric-verify":
         from .volumetric import VolumetricStage

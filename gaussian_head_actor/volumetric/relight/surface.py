@@ -256,6 +256,21 @@ class BoundSurface:
         self.face_mask[
             model.binding[~(self.hair | self.coat | (part == PART_EYE_INNER))]
         ] = True
+        self.trim = None
+        if "neck_level" in field:
+            from ...raw.neckline import clip
+
+            level = field["neck_level"]
+            if level.shape != (len(self.rest),) or not np.isfinite(level).all():
+                raise ValueError("Invalid stored trim coordinates")
+            values = level[r.F_np]
+            crossing = (values.min(1) < 0) & (values.max(1) >= 0)
+            if not crossing.any() or not r.G["skin_exterior"][r.F_np[crossing]].all():
+                raise ValueError("Invalid trim boundary")
+            # A narrow sliver of retained material may have no sample center.
+            # Include that crossing face, then clip it to the exact posed rim.
+            used = self.face_mask.cpu().numpy() | crossing
+            self.trim = clip(r.F_np[used], level).tensors(self.rest)
         self.lift = x.new_ones(len(x))
         self.lift[self.hair] = 0.0
         self.lift[self.margin] = 0.46
@@ -320,4 +335,9 @@ class BoundSurface:
             center = 0.5 * (vertices.amin(0) + vertices.amax(0))
             radius = max(radius, 1.03 * float((x - center).norm(dim=1).max()))
         p = Pose(x, q, s, o, frame, axis, self.hair, frame[:, :, 2], center, radius)
-        return Snapshot(p, vertices, self.rig.F[self.face_mask], globe, self.lift)
+        if self.trim is None:
+            faces = self.rig.F[self.face_mask]
+        else:
+            faces = self.trim.triangles
+            vertices = torch.cat([vertices, self.trim.positions(vertices)])
+        return Snapshot(p, vertices, faces, globe, self.lift)

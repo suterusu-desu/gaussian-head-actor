@@ -230,12 +230,17 @@ def sample(rig, head, atlas, density, seed, *, envelope=False):
     """Sample the registered limit surface without doing a second rest fit."""
     if not np.isfinite(density) or density <= 0:
         raise ValueError("Density must be positive")
-    v, f = rig.V_rest_np, rig.F_np
     parts, mobile = regions(rig)
     face, bary, kind, radius, opacity = _sample_regions(
         rig, parts, mobile, density, np.random.default_rng(seed), envelope
     )
-    part = parts[face]
+    size = np.stack((radius, radius, 0.36 * radius), axis=1)
+    return project(rig, head, atlas, face, bary, kind, size, opacity, parts[face])
+
+
+def project(rig, head, atlas, face, bary, kind, size, opacity, part, *, tangent=None):
+    """Lift only along the carrier normal, then sample the registered atlas."""
+    v, f = rig.V_rest_np, rig.F_np
     corners = f[face]
     interp = lambda a: (a[corners] * bary[..., None]).sum(1)
     pos = interp(v)
@@ -255,7 +260,8 @@ def sample(rig, head, atlas, density, seed, *, envelope=False):
     lift = np.clip(np.sum(n * offset, axis=1), -0.65, 0.65)
     pos[skin] += n[skin] * lift[skin, None]
     n[skin] = normal[skin]
-    tangent = v[corners[:, 1]] - v[corners[:, 0]]
+    if tangent is None:
+        tangent = v[corners[:, 1]] - v[corners[:, 0]]
     across = unit(np.cross(n, tangent))
     rot = np.stack([np.cross(across, n), across, n], axis=2)
     quat = Rotation.from_matrix(rot).as_quat()[:, [3, 0, 1, 2]]
@@ -263,7 +269,6 @@ def sample(rig, head, atlas, density, seed, *, envelope=False):
     with np.load(Path(head) / "neutral.npz", allow_pickle=False) as surface:
         tiles = surface["triangle_udim_tiles"][face]
     rgb = albedo(atlas, uv, tiles)
-    size = np.stack((radius, radius, 0.36 * radius), axis=1)
     return {
         "x": pos.astype("f4"),
         "q": quat.astype("f4"),

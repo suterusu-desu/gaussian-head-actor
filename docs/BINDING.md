@@ -63,6 +63,31 @@ retains measured volume outside deforming skin. It can preserve an outline
 even when registration is imperfect, but disparate depths can produce
 broken shadows. Inspect both directions under a moving lamp.
 
+## Measured trim and socket support
+
+For a complete orbit of a bust, include the untouched source frames as a
+second RGB stack if the observation stack has a replaced background.
+
+```sh
+gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out detailed
+```
+
+`--contour-frames` uses only training cameras in the calibrated order.
+It estimates a common lower edge in the registered surface chart from the
+silhouette and the transition to the underside. The measured rows follow the
+skin bindings. The shadow caster clips the same triangles in each pose.
+Inspect the underside from low elevation as well as frontal and profile
+views. A missing edge or incomplete sweep cannot identify a reliable cut.
+
+`--socket-lining` adds registered samples on the inner wall behind each
+lid. It addresses oblique rays that otherwise expose distant tissue through
+a gap between the lid and globe. Validate by tracing what is visible in the
+eye aperture at the extremes of gaze. An opaque layer behind the gap can
+make a check of total alpha look perfect.
+
+Both options change the layout. Start a new material solve and recompute
+visibility when the field changes.
+
 ## Validation
 
 Keep held cameras and native targets fixed. Show the entire head over

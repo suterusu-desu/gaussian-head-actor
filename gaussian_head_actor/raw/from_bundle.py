@@ -33,6 +33,7 @@ from ..volumetric.base_rig import (
 )
 from ..volumetric.context import AssetContext, file_sha256
 from ..volumetric.train.freespace import attach_to_gnm_mesh
+from .contour import Contour, TrainingViews
 from .surface_field import regions, sample
 
 ACTOR = "gaussian-head-actor.surface/1"
@@ -272,26 +273,45 @@ def collar_limit(centers, samples, origin, order=8):
     return fourier(theta) @ beta - slope * r
 
 
-def bind(rig, cloud, surface, rgb, mass, workers=4, *, envelope=False):
+def bind(
+    rig,
+    cloud,
+    surface,
+    rgb,
+    mass,
+    workers=4,
+    *,
+    envelope=False,
+    contour: Contour | None = None,
+    socket_lining=False,
+):
     """Make one fitted field, preserving visible rigid detail and source IDs."""
     x = cloud["x"]
     if not len(x):
         raise ValueError("Empty splat")
     binding = attach_to_gnm_mesh(x, rig.V_rest_np, rig.F_np, rig.G, workers=workers)
     rigid, labels, tissue = separate(rig, x, rgb, mass, binding)
+    trim = {}
+    if contour is not None and not envelope:
+        raise ValueError("An observed cut requires the registered envelope")
     if envelope:
         span = np.linalg.norm(rig.J_rest_np[2] - rig.J_rest_np[3])
         centers = surface["x"]
         origin = rig.J_rest_np[0]
         start = origin[1] - 0.8 * span
         skin = rigid & (labels == PART_NECK) & (mass > 1) & (x[:, 1] > start)
-        lower = centers[:, 1] > start
-        retain = np.ones(len(centers), dtype=bool)
-        lim = collar_limit(centers[lower], x[skin], origin)
-        retain[lower] = centers[lower, 1] <= lim
-        if not np.all(np.isin(surface["part"][~retain], (PART_SKIN, PART_NECK))):
-            raise ValueError("The proposed bust trim touches a protected region")
-        surface = {k: v[retain] for k, v in surface.items()}
+        if contour is not None:
+            surface, trim = contour.attach(
+                rig, surface, lambda v: collar_limit(v, x[skin], origin)
+            )
+        else:
+            lower = centers[:, 1] > start
+            retain = np.ones(len(centers), dtype=bool)
+            lim = collar_limit(centers[lower], x[skin], origin)
+            retain[lower] = centers[lower, 1] <= lim
+            if not np.all(np.isin(surface["part"][~retain], (PART_SKIN, PART_NECK))):
+                raise ValueError("The proposed bust trim touches a protected region")
+            surface = {k: v[retain] for k, v in surface.items()}
         # Keep the original volume outside the scalp. Off-surface bright
         # flecks around a curl still belong to the filament layer.
         above = x[:, 1] < np.mean(rig.J_rest_np[2:4, 1]) + 0.9 * span
@@ -302,7 +322,7 @@ def bind(rig, cloud, surface, rgb, mass, workers=4, *, envelope=False):
     face = binding["face"][ids, 0]
     bary = binding["bary"][ids, 0]
     n = len(surface["face"])
-    field = {}
+    field = dict(trim)
     # Contact surfaces are seeded from the registered texture. Replace
     # exterior colour only where the actual capture supports the sample.
     albedo = surface["c"].copy()
@@ -354,6 +374,10 @@ def bind(rig, cloud, surface, rgb, mass, workers=4, *, envelope=False):
     field["tissue_confidence"] = np.r_[np.ones(n), tissue[ids]].astype("f4")
     field["count"] = np.int64(n)
     field["rest"] = rig.V_rest_np
+    if socket_lining:
+        from .socket_field import complete_sockets
+
+        field, _ = complete_sockets(rig, field)
     return field
 
 
@@ -370,11 +394,22 @@ def from_bundle(
     seed=31,
     workers=4,
     envelope=False,
+    contour_frames: np.ndarray | str | Path | None = None,
+    socket_lining=False,
 ):
     b = read_bundle(bundle)
     head, model, groups, out = [
         Path(path).resolve() for path in (head, model, groups, out)
     ]
+    if contour_frames is not None:
+        if not envelope:
+            raise ValueError("A measured contour requires envelope sampling")
+        if isinstance(contour_frames, (str, Path)):
+            frames = np.load(contour_frames, allow_pickle=False, mmap_mode="r")
+            if not isinstance(frames, np.ndarray):
+                frames.close()
+                raise TypeError("Expected a .npy array of calibrated frames")
+            contour_frames = frames
     record = verify(b, head, model)
     if (out / "actor.json").exists() or (out / "field.npz").exists():
         raise FileExistsError("Choose an empty destination for the fitted actor")
@@ -387,7 +422,22 @@ def from_bundle(
     )
     rig = _load_rig(ctx, head)
     surface = sample(rig, head, atlas, density, seed, envelope=envelope)
-    field = bind(rig, b.splats, surface, rgb, mass, workers, envelope=envelope)
+    contour = None
+    if contour_frames is not None:
+        contour = Contour(
+            TrainingViews.from_bundle(b, contour_frames), head, Path(atlas)
+        )
+    field = bind(
+        rig,
+        b.splats,
+        surface,
+        rgb,
+        mass,
+        workers,
+        envelope=envelope,
+        contour=contour,
+        socket_lining=socket_lining,
+    )
     carry_directions(field, observed, b.num_splats)
     if not all(np.isfinite(v).all() for v in field.values()):
         raise ValueError("Nonfinite actor fields")
@@ -411,6 +461,9 @@ def from_bundle(
         "deforming": int(field["count"]),
         "materials": {str(i): int(n) for i, n in zip(names, counts, strict=True)},
     }
+    if "socket_rows" in field:
+        start, end = field["socket_rows"]
+        report["posterior_lid_samples"] = int(end - start)
     with (out / "actor.json").open("x", encoding="utf-8") as f:
         json.dump(_context(model, groups, head, out) | report, f, indent=2)
     return report
