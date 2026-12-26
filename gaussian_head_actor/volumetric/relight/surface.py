@@ -145,11 +145,12 @@ class Snapshot:
     surfaces: torch.Tensor
     globe: Globe
     lift_scale: torch.Tensor
+    medium_variance: float | None = None
 
     def shadows(self):
         p = self.pose
         h = p.hair
-        media = Medium(p.x[h], p.q[h], p.s[h], p.o[h])
+        media = Medium(p.x[h], p.q[h], p.s[h], p.o[h], self.medium_variance)
         return Scene(p.center, p.radius, self.vertices, self.surfaces, media)
 
     def visibility(self, *, size=1024, samples=3, slices=32):
@@ -197,12 +198,15 @@ class BoundSurface:
     def open(cls, manifest, bundle=None, *, device="cuda"):
         from ...raw.field_model import SurfHeadAvatar
         from ...raw.from_bundle import load_actor
+        from .archive import binding_id
 
         context = load_actor(manifest, bundle)
         rig = OfficialGNMRig(context, device=device)
         with np.load(context.rest_field, allow_pickle=False) as field:
             model = SurfHeadAvatar(rig, field, volumetric=True).requires_grad_(False)
-            return cls(model, field, file_sha256(manifest))
+            surface = cls(model, field, file_sha256(manifest))
+        surface.binding_id = binding_id(manifest)
+        return surface
 
     @torch.no_grad()
     def __init__(self, model, field, identity):

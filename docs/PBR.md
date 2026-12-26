@@ -1,0 +1,98 @@
+# Relighting a bound neutral
+
+Start with [a fitted volume and its binding](BINDING.md). This route solves
+for reflectance and light from the neutral photographs. You can change the
+pose or lamp without an expression capture or a painted actor checkpoint.
+
+## Inputs
+
+- Install compatible current versions of this package and `gaussian-capture`,
+  with PyTorch and the CUDA gsplat extension available for fitting and rendering.
+- Use the calibrated bundle that produced the binding. Keep the registered
+  field, rig, groups, and control map referenced by `actor.json` together.
+- Supply two square RGB uint8 NumPy arrays shaped `[views, size, size, 3]`.
+  `native.npy` contains the original views on a uniform background.
+  `matte.npy` contains the same frames with the backing replaced by a
+  contrasting flat color. Keep all views in bundle order, including holdouts.
+  Supply final camera intrinsics for this raster. Avoid rescaling, clipping
+  the silhouette and changing the foreground when replacing the backing.
+- Leave the four corners clear. The renderer estimates the backing from
+  them. An almost identical pair of backgrounds cannot constrain transparency.
+  For multiple lighting setups set `metadata.take_ids` on the bundle to
+  one take ID per frame. The studio numbers its takes from zero in order of
+  first appearance in the training subset.
+
+## Fit and check
+
+```sh
+gaussian-head-actor neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --out lighting.npz
+gaussian-head-actor neutral-render actor/actor.json lighting.npz --take 0 --out studio.png
+gaussian-head-actor neutral-render actor/actor.json lighting.npz --toward -0.8 -0.3 -0.7 --power 3 3 3 --radius 0.024 --samples 5 --yaw 35 --gaze 14 0 --out side.png
+gaussian-head-actor neutral-render actor/actor.json lighting.npz --pitch 25 --toward 0 -1 -1 --power 0 0 0 --out dark.npz
+```
+
+Use fresh output names. The fit verifies the binding against the bundle.
+The lighting archive is tied to the content of the registered assets and
+can move with them. It carries the material, eye maps, source calibration
+and training metadata. The renderer checks the binding again on load.
+
+The fit starts with a light calibration. It uses only training frames,
+including for the measured corneal reflection and iris map. If the key
+source is unobservable, inspect the recorded source and compare a run
+with `--no-measure-key`. During `--coverage`, the fit can adjust hair
+opacity, fiber tangent and the size of eligible skin footprints. The centers,
+triangle coordinates, expression mapping and contact boundaries stay fixed.
+During `--polish`, the frozen projection supports a second surface integral
+for texture detail. Increase `--cache-views` only when device memory allows.
+A full cache can use many gigabytes. Zero recomputes projections on demand.
+
+The default orbit fits the complete head in an 800-pixel square frame.
+Angles are degrees. `--gaze` takes horizontal and vertical angles.
+`--controls` reads a JSON object mapping OpenXR names from the bound rig
+to weights in [0, 1]. A new pose recasts shadows.
+
+`--toward` points from the subject towards the lamp in head coordinates
+(+x to viewer right, +y down, front facing -z). Powers are linear RGB.
+Use an angular radius in radians for a distant lamp. Add `--distance`
+for a near source with both distance and radius in millimeters. A PNG
+is display encoded over black or the linear color given by `--backing`.
+An NPZ preserves unclipped premultiplied `linear` RGB, `alpha`, and the
+camera matrices `W` and `K`. Check that the dark render has zero radiance,
+including both eyes, and that `outer_alpha` is zero. Inspect the entire
+outline under a hard moving lamp.
+
+## Multiple sources and calibrated cameras
+
+```python
+from gaussian_capture.relight.light import Lamp
+from gaussian_head_actor.volumetric.relight.archive import load_fit
+from gaussian_head_actor.volumetric.relight.surface import BoundSurface
+from gaussian_head_actor.raw.intrinsics import camera
+
+surface = BoundSurface.open("actor/actor.json")
+actor = load_fit("lighting.npz", surface)
+frame = actor.pose()
+w, k = camera(frame.snapshot.pose, 0, 0, 800)
+key = Lamp((-1, -0.3, -1), (3, 3, 3), radius=0.05)
+rim = Lamp((1, 0, 0.5), (1, 0.8, 0.6), radius=15, distance=700)
+lit = frame.light([key, rim])
+shot = lit.render(w, k, 800)
+image = shot.bytes()
+```
+
+For capture-space evaluation replace the orbit camera with the corresponding
+bundle matrices on the same device and use the native size. Reuse a lit
+pose across camera moves. Compare `shot.color` before display encoding with
+the sum of separately lit images. Compositing the backdrop twice invalidates
+the check. The custom lamp path uses no fitted studio power or additive
+image residual. The wet optical boundary, two-sided neck and strand
+transmission require the complete renderer.
+
+## Limits
+
+Multiple views under one light cannot uniquely identify pigment, surface
+slope and source power. The registered unlit atlas anchors that ambiguity.
+Check under hair, behind ears, inside the nose and on the folded upper lid
+where the photographs constrain appearance weakly. Reserve entire motions
+as an independent test if the capture permits. A neutral-only solution
+does not establish expression fidelity.

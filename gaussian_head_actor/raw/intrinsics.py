@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+"""Photometric fitting and replay on an existing registered volume."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from gaussian_capture.bundle import read_bundle
+
+from ..volumetric.relight.archive import save_fit
+from ..volumetric.relight.inverse import Inversion, Schedule
+from ..volumetric.relight.photographs import Photographs
+from ..volumetric.relight.physical import LitActor
+from ..volumetric.relight.surface import BoundSurface
+
+
+def fit_neutral(bundle, actor, *, targets, originals, out, eye_views=156, **options):
+    if Path(out).suffix.lower() != ".npz" or Path(out).exists():
+        raise ValueError("Specify a new .npz output file")
+    if eye_views < 1:
+        raise ValueError("Need positive eye view count")
+    schedule = Schedule(**options)
+    capture = read_bundle(bundle)
+    surface = BoundSurface.open(actor, capture)
+    photos = Photographs(capture, targets, originals, device=surface.device)
+    fit = Inversion(surface, photos, schedule)
+
+    def step(_, stats):
+        print(json.dumps(stats), file=sys.stderr, flush=True)
+
+    material, studio = fit.solve(step)
+    report = {
+        "schedule": asdict(schedule),
+        "views": len(photos.ids),
+        "takes": photos.names,
+        "source": asdict(fit.key) if fit.key is not None else None,
+        "training": fit.stats,
+    }
+    del fit
+    result = LitActor(surface, material, studio)
+    report["eyes"] = result.calibrate_eyes(
+        photos, views=eye_views, size=schedule.shadow_size, slices=schedule.slices
+    )
+    return save_fit(out, result, metadata=report)
+
+
+def camera(pose, yaw, pitch, size):
+    """Stable orbit of a sphere enclosing the rest field at all orientations."""
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+
+    if not np.isfinite([yaw, pitch]).all() or size < 32:
+        raise ValueError("Invalid camera")
+    x = pose.x
+    radius = float(((x - pose.center).norm(dim=1) + 3.0 * pose.s.amax(1)).amax())
+    reach = 9.0 * radius
+    a = Rotation.from_euler("yx", [-yaw, pitch], degrees=True).as_matrix()
+    w = x.new_zeros((4, 4))
+    w[3, 3] = 1.0
+    w[:3, :3] = x.new_tensor(a)
+    w[:3, 3] = x.new_tensor([0.0, 0.0, reach]) - w[:3, :3] @ pose.center
+    f = 0.47 * size * (reach**2 / radius**2 - 1.0) ** 0.5
+    k = x.new_tensor([[f, 0.0, size / 2], [0.0, f, size / 2], [0.0, 0.0, 1.0]])
+    return w, k
+
+
+def _pose(surface, gaze, controls):
+    import math
+
+    options = {}
+    if gaze is not None:
+        if not all(math.isfinite(x) for x in gaze):
+            raise ValueError("Invalid gaze direction")
+        options["gaze"] = surface.rest.new_tensor(gaze)
+    if controls is not None:
+        command = json.loads(Path(controls).read_text(encoding="utf-8"))
+        names = list(surface.rig.openxr_names)
+        if not isinstance(command, dict) or not command.keys() <= set(names):
+            raise ValueError("Expected registered control names")
+        if any(
+            type(x) not in (int, float) or not 0 <= x <= 1 for x in command.values()
+        ):
+            raise ValueError("Expected control weights in [0,1]")
+        options["controls"] = surface.rest.new_tensor(
+            [command.get(name, 0.0) for name in names]
+        )
+    return options
+
+
+def _lamp(toward, power, radius, distance, samples):
+    import math
+
+    from gaussian_capture.relight.light import Lamp
+
+    if toward is None:
+        if any(v is not None for v in (power, radius, distance, samples)):
+            raise ValueError("Specify --toward when setting lamp options")
+        return None
+    energy = (3.0, 3.0, 3.0) if power is None else tuple(power)
+    spread = 0.0 if radius is None else radius
+    count = 1 if samples is None else samples
+    if (
+        not all(math.isfinite(x) for x in [*toward, *energy, spread])
+        or min(energy) < 0
+        or spread < 0
+        or not any(toward)
+        or count < 1
+        or distance is not None
+        and (not math.isfinite(distance) or distance <= 0)
+    ):
+        raise ValueError("Invalid lamp")
+    return Lamp(tuple(toward), energy, radius=spread, distance=distance, samples=count)
+
+
+def render_neutral(
+    actor,
+    material,
+    *,
+    out,
+    yaw,
+    pitch,
+    size,
+    gaze,
+    controls,
+    take,
+    toward,
+    power,
+    radius,
+    distance,
+    samples,
+    backing,
+):
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    from ..volumetric.relight.archive import load_fit
+
+    path = Path(out)
+    kind = path.suffix.lower()
+    if path.exists() or kind not in (".png", ".npz"):
+        raise ValueError("Specify a new .png or .npz output")
+    if backing is not None and (
+        kind != ".png" or not np.isfinite(backing).all() or min(backing) < 0
+    ):
+        raise ValueError("Use a finite linear backdrop with PNG output")
+    lamp = _lamp(toward, power, radius, distance, samples)
+    s = BoundSurface.open(actor)
+    a = load_fit(material, s)
+    w, k = camera(a.pose().snapshot.pose, yaw, pitch, size)
+    frame = a.pose(**_pose(s, gaze, controls))
+    if lamp is None:
+        picture = frame.studio(w, k, size, take=0 if take is None else take)
+    else:
+        picture = frame.light([lamp]).render(w, k, size)
+    if (
+        not torch.isfinite(picture.color).all()
+        or not torch.isfinite(picture.alpha).all()
+    ):
+        raise ValueError("Nonfinite image")
+    alpha = picture.alpha.cpu().numpy()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as fp:
+        if kind == ".png":
+            rgb = picture.bytes() if backing is None else picture.bytes(backing)
+            Image.fromarray(rgb).save(fp, format="PNG")
+        else:
+            np.savez_compressed(
+                fp,
+                linear=picture.color.cpu().numpy(),
+                alpha=alpha,
+                W=w.cpu().numpy(),
+                K=k.cpu().numpy(),
+            )
+    return {
+        "size": size,
+        "binding": s.binding_id,
+        "outer_alpha": max(
+            float(edge.max())
+            for edge in (alpha[:4], alpha[-4:], alpha[:, :4], alpha[:, -4:])
+        ),
+    }

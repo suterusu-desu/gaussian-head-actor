@@ -63,6 +63,11 @@ def core_disks(vertices, faces, normals, depth=3.0):
     return middle - depth * n, flat_turn(n), scales, torch.full_like(size, 0.99)
 
 
+# Added covariance in pixels squared. A light-space draw also uses
+# this value to conserve the integrated footprint of a thin occluder.
+PIXEL_VARIANCE = 0.09
+
+
 def rasterize(x, q, s, o, features, W, K, size):
     """Splat any number of channels. Returns their sums and the coverage."""
     black = features.new_zeros(3)
@@ -71,7 +76,9 @@ def rasterize(x, q, s, o, features, W, K, size):
     if missing > 0:
         first = F.pad(first, (0, missing))
     extra = extra if extra.shape[1] else None
-    rgb, alpha, more, _ = project(x, q, s, o, first, W, K, black, size, extra=extra)
+    rgb, alpha, more, _ = project(
+        x, q, s, o, first, W, K, black, size, eps=PIXEL_VARIANCE, extra=extra
+    )
     image = rgb if extra is None else torch.cat((rgb, more), -1)
     return image[..., : features.shape[1]], alpha[..., 0]
 

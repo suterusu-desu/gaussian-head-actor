@@ -3,6 +3,7 @@
 Use this route to build the working field from existing reconstruction and
 fitting artifacts. The original raw-video commands remain available. Both
 routes use the growth implementation in `gaussian_capture`.
+After binding, [fit a neutral material and render new lights](PBR.md).
 
 ## Inputs and sequence
 

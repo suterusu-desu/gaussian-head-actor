@@ -20,6 +20,41 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = app.add_subparsers(dest="op", required=True)
 
+    inv = sub.add_parser(
+        "neutral-fit", help="Fit a light-linear material to an existing surface binding"
+    )
+    inv.add_argument("bundle", type=Path)
+    inv.add_argument("actor", type=Path, help="Bound actor.json")
+    inv.add_argument("--targets", required=True, type=Path, help="Matted RGB views in bundle order")
+    inv.add_argument("--originals", required=True, type=Path, help="Native RGB views in bundle order")
+    inv.add_argument("--out", required=True, type=Path, help="New lighting NPZ file")
+    inv.add_argument("--seed", type=int, default=0)
+    inv.add_argument("--coverage", type=int, default=8, help="Whole training epochs")
+    inv.add_argument("--polish", type=int, default=5, help="Fixed-geometry training epochs")
+    inv.add_argument("--cache-views", type=int, default=0, help="Projection cache capacity in views")
+    inv.add_argument("--eye-views", type=int, default=156)
+    inv.add_argument("--measure-key", action=argparse.BooleanOptionalAction, default=True)
+
+    photo = sub.add_parser(
+        "neutral-render", help="Render the fitted studio or a new physical lamp"
+    )
+    photo.add_argument("actor", type=Path)
+    photo.add_argument("material", type=Path)
+    photo.add_argument("--out", type=Path, required=True, help="New PNG or linear NPZ")
+    photo.add_argument("--yaw", type=float, default=0.0)
+    photo.add_argument("--pitch", type=float, default=0.0)
+    photo.add_argument("--size", type=int, default=800)
+    photo.add_argument("--gaze", type=float, nargs=2, metavar=("YAW", "PITCH"))
+    photo.add_argument("--controls", type=Path, help="Named OpenXR weights as JSON")
+    lights = photo.add_mutually_exclusive_group()
+    lights.add_argument("--take", type=int, help="Studio index, default 0")
+    lights.add_argument("--toward", type=float, nargs=3, help="One lamp, in capture axes")
+    photo.add_argument("--power", type=float, nargs=3, help="Irradiance on a facing surface")
+    photo.add_argument("--radius", type=float, help="Lamp radius in radians, or mm if near")
+    photo.add_argument("--distance", type=float, help="Distance in mm for a near lamp")
+    photo.add_argument("--samples", type=int, help="Points on the lamp disk")
+    photo.add_argument("--backing", type=float, nargs=3, help="Linear RGB backdrop for PNG")
+
     reg = sub.add_parser(
         "exterior-evidence", help="Estimate a neutral registration proposal for the fitter"
     )
@@ -275,6 +310,14 @@ def _register_checkpoint(mpath: Path, key: str, ckpt_path: Path, *, set_default:
 def execute(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a parsed `gaussian-head` command and return a JSON-serializable report."""
     op = args.op
+    if op == "neutral-fit":
+        from .raw.intrinsics import fit_neutral
+
+        return fit_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-render":
+        from .raw.intrinsics import render_neutral
+
+        return render_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "exterior-evidence":
         from .raw.exterior import exterior_evidence
 
