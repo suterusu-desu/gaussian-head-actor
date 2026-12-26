@@ -64,6 +64,32 @@ outline under a hard moving lamp.
 After the final fit you can [calibrate the camera footprint of hair](neutral-extinction.md).
 Use the resulting archive for both rendering and export.
 
+## Resolving strand highlights
+
+After **all** coating, eye and extinction passes, use a dense sweep to
+separate the glints crossing a hair bundle. Use the same registered
+images and order as the neutral fit. The sidecar is optional.
+
+```sh
+gaussian-head-actor neutral-fibers volume actor/actor.json final.npz --targets matte.npy --originals native.npy --out profiles.npz
+gaussian-head-actor neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --out studio-hair.png
+gaussian-head-actor neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --toward -1 -1 -1 --radius 0.03 --out lamp-hair.png
+```
+
+The fit estimates reflectance and the proportions of tilted fibers
+across each eligible Gaussian. All bands share pigment, strand axis,
+density and light visibility. The renderer integrates the bands over
+the pixel footprint while preserving coverage and depth order.
+Use `--stride 1` for every training view during the initial axis fit.
+`--groups 0` skips the interlaced calibration after the two full passes.
+
+Check the result with and without the option during an orbit and
+a lamp sweep. Look for glints that stay on the same locks, temporal
+sparkle, color drift and halos against both light and dark backgrounds.
+The renderer checks the binding and hair material when loading. Refit
+the profiles after changing either. GLB and PLY previews omit this
+runtime extension.
+
 ## Recovering surface detail
 
 Use this optional step after fitting the neutral and before refining the

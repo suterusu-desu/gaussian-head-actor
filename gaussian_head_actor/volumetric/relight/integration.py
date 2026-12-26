@@ -69,11 +69,16 @@ class Integration:
                 ids = plan.required(ids)
         return cls(plan, w, k, size, ids)
 
-    def draw(self, p, y):
+    def draw(self, p, y, *, metadata=None):
         if self.camera_opacity is not None:
             p = replace(p, o=self.camera_opacity)
 
         def cast(z, k):
+            # Only the center ray owns volume coverage and ordered intersections.
+            if metadata is not None and k is self.k:
+                return rasterize(
+                    p.x, p.q, p.s, p.o, z, self.w, k, self.size, metadata=metadata
+                )
             return rasterize(p.x, p.q, p.s, p.o, z, self.w, k, self.size)
 
         if self.plan is None:

@@ -14,6 +14,8 @@ from . import manifest
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level `gaussian-head` CLI argument parser."""
+    from .raw.fiber_profiles import add_arguments as fiber_arguments
+
     app = argparse.ArgumentParser(
         prog="gaussian-head-actor",
         description="End-to-end volumetric 3D Gaussian head pipeline built on anatomical google/GNM v4.",
@@ -84,6 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     extinction.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
     extinction.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
 
+    fiber_arguments(
+        sub.add_parser("neutral-fibers", help="Fit hair reflectance profiles on a dense neutral sweep")
+    )
+
     deliver = sub.add_parser(
         "neutral-export", help="Check and export a bound neutral with intrinsic material"
     )
@@ -98,6 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     photo.add_argument("actor", type=Path)
     photo.add_argument("material", type=Path)
     photo.add_argument("--out", type=Path, required=True, help="New PNG or linear NPZ")
+    photo.add_argument("--fiber-profiles", type=Path, help="Optional fitted hair reflectance NPZ")
     photo.add_argument("--yaw", type=float, default=0.0)
     photo.add_argument("--pitch", type=float, default=0.0)
     photo.add_argument("--size", type=int, default=800)
@@ -379,6 +386,10 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
         from .raw.intrinsics import fit_neutral_detail
 
         return fit_neutral_detail(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-fibers":
+        from .raw.fiber_profiles import fit_neutral_fibers
+
+        return fit_neutral_fibers(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "neutral-extinction":
         from .raw.extinction import fit_neutral_extinction
 

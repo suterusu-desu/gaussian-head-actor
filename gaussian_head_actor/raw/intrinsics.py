@@ -253,6 +253,7 @@ def render_neutral(
     distance,
     samples,
     backing,
+    fiber_profiles=None,
 ):
     import numpy as np
     import torch
@@ -271,6 +272,10 @@ def render_neutral(
     lamp = _lamp(toward, power, radius, distance, samples)
     s = BoundSurface.open(actor)
     a = load_fit(material, s)
+    if fiber_profiles is not None:
+        from ..volumetric.relight.fiber_profiles import FiberProfiles
+
+        a.fiber_profiles = FiberProfiles.load(a, fiber_profiles)
     w, k = camera(a.pose().snapshot.pose, yaw, pitch, size)
     frame = a.pose(**_pose(s, gaze, controls))
     if lamp is None:

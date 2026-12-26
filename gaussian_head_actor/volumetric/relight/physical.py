@@ -175,6 +175,9 @@ class LitFrame:
                 aperture=aperture,
                 all_sites=True,
             )
+            fibers = getattr(f, "fiber_profiles", None)
+            if fibers is not None:
+                return fibers.draw(f, quadrature, camera, payload, light)
             return quadrature.draw(camera, payload)
 
         core = light(f.layer.inner)

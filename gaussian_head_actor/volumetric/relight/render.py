@@ -68,7 +68,7 @@ def core_disks(vertices, faces, normals, depth=3.0):
 PIXEL_VARIANCE = 0.09
 
 
-def rasterize(x, q, s, o, features, W, K, size):
+def rasterize(x, q, s, o, features, W, K, size, *, metadata=None):
     """Splat any number of channels. Returns their sums and the coverage."""
     black = features.new_zeros(3)
     first, extra = features[:, :3], features[:, 3:]
@@ -76,9 +76,11 @@ def rasterize(x, q, s, o, features, W, K, size):
     if missing > 0:
         first = F.pad(first, (0, missing))
     extra = extra if extra.shape[1] else None
-    rgb, alpha, more, _ = project(
+    rgb, alpha, more, info = project(
         x, q, s, o, first, W, K, black, size, eps=PIXEL_VARIANCE, extra=extra
     )
+    if metadata is not None:
+        metadata.update(info)
     image = rgb if extra is None else torch.cat((rgb, more), -1)
     return image[..., : features.shape[1]], alpha[..., 0]
 

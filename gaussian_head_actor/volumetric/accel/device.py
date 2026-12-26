@@ -7,10 +7,10 @@ or foreign allocator. Module lifetime is the CUDA process and CUDA graphs retain
 from __future__ import annotations
 
 import ctypes as C
-from functools import lru_cache
 import os
-from pathlib import Path
 import sys
+from functools import lru_cache
+from pathlib import Path
 
 import torch
 
@@ -80,7 +80,7 @@ def _load_cuda_driver():
 def compile_cubin(arch: str, unit: str = "material") -> bytes:
     if not arch.startswith("sm_") or not arch[3:].isdigit():
         raise ValueError(f"Unsupported architecture {arch}")
-    if unit not in ("material", "transport"):
+    if unit not in ("material", "transport", "fiber_profiles"):
         raise ValueError(f"Unknown translation unit {unit!r}")
     filename = unit + ".cu"
     code = (_HERE / filename).read_bytes()
