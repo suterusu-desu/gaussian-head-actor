@@ -20,6 +20,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = app.add_subparsers(dest="op", required=True)
 
+    reg = sub.add_parser(
+        "exterior-evidence", help="Estimate a neutral registration proposal for the fitter"
+    )
+    reg.add_argument("bundle", type=Path)
+    reg.add_argument("actor", type=Path, help="Bound actor.json")
+    reg.add_argument("--targets", required=True, type=Path, help="Matted RGB views in bundle order")
+    reg.add_argument("--originals", required=True, type=Path, help="Native views on a neutral plate")
+    reg.add_argument("--out", required=True, type=Path, help="New NPZ evidence file")
+    reg.add_argument("--epochs", type=int, default=8)
+    reg.add_argument("--seed", type=int, default=0)
+
     bind = sub.add_parser("from-bundle", help="Bind a capture bundle to its fitted neutral v4 head")
     bind.add_argument("bundle", type=Path)
     bind.add_argument("head", type=Path)
@@ -264,6 +275,10 @@ def _register_checkpoint(mpath: Path, key: str, ckpt_path: Path, *, set_default:
 def execute(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a parsed `gaussian-head` command and return a JSON-serializable report."""
     op = args.op
+    if op == "exterior-evidence":
+        from .raw.exterior import exterior_evidence
+
+        return exterior_evidence(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "from-bundle":
         from .raw.from_bundle import from_bundle
 

@@ -88,6 +88,34 @@ make a check of total alpha look perfect.
 Both options change the layout. Start a new material solve and recompute
 visibility when the field changes.
 
+## Exterior registration between neutral sessions
+
+When the fitted neutral and the capture differ, measure the discrepancy
+before giving individual primitives freedom to move. Start with an envelope
+actor from the original fit. Use the *same camera bundle* throughout.
+
+```sh
+gaussian-head-actor exterior-evidence volume actor/actor.json --targets images.npy --originals native.npy --out proposal.npz
+gaussian-gnm-fit head-register fitted model.npz proposal.npz adjusted
+gaussian-head-actor from-bundle volume adjusted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out adjusted-actor
+```
+
+The evidence command needs CUDA, square calibrated views, a neutral light
+backing visible at the margins of the native stack, and a contrasting
+flat replacement backing in the targets. Both are RGB uint8 NumPy arrays
+with shape (views, height, width, 3). It fits a coarse and a fine cubic
+displacement lattice on training cameras. Projected errors and silhouettes
+constrain one continuous displacement per rest vertex. A smoothness cost,
+an area barrier and protected contact rings constrain the deformation.
+Temporary colour, exposure and transmittance estimates are discarded.
+
+The proposal is a measurement. The **fitter** owns the new neutral and
+performs independent contact locks and mesh validation. Compare its shape
+to depth and its actor to native held views before using it. A strong
+silhouette fit to inconsistent captures can distort the ears or neck.
+Retain the original head. Never accumulate proposals from repeated fits
+to the same systematic error.
+
 ## Validation
 
 Keep held cameras and native targets fixed. Show the entire head over
