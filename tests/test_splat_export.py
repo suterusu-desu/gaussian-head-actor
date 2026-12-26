@@ -374,3 +374,20 @@ def test_neutral_delivery_cli_and_normal_projection():
     u = n + 0.25 * t - 0.1 * np.cross(n, t)
     u /= np.linalg.norm(u, axis=1, keepdims=True)
     np.testing.assert_allclose(_slopes(u, table), np.tile([0.25, -0.1], (len(n), 1)), atol=1e-6)
+
+
+def test_camera_area_coefficients_roundtrip_and_bounds(tmp_path):
+    data = describe(head())
+    attr, _, _, meta = data
+    attr["_CAMERA_EXTINCTION"] = coeff = np.zeros((400, 2), dtype="f")
+    coeff[20] = [-0.5, 0.7]
+    assert "unknown or incomplete extinction model" in export.check(*data)
+    meta["lighting"] = {"extinction": "sheet-area/1"}
+    export.write_glb(tmp_path / "filtered.glb", *data)
+    loaded = export.read_glb(tmp_path / "filtered.glb")
+    assert export.check(*loaded) == []
+    np.testing.assert_array_equal(loaded[0]["_CAMERA_EXTINCTION"], coeff)
+    coeff[21, 1] = -0.01
+    assert "invalid camera extinction" in export.check(*data)
+    del attr["_CAMERA_EXTINCTION"]
+    assert "unknown or incomplete extinction model" in export.check(*data)

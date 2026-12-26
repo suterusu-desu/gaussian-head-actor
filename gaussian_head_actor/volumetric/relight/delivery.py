@@ -113,6 +113,12 @@ def tables(actor, digest):
         "vectors": "unit directions in glTF rest space, diffuse bias is dimensionless",
         "eye": "pigment sites at rest, wet interface evaluated by the renderer",
     }
+    if actor.extinction is not None:
+        ext = actor.extinction
+        row = np.zeros((len(p.x), 2), dtype=np.float32)
+        row[_host(ext.index)] = _host(ext.coefficients[ext.active])
+        attr["_CAMERA_EXTINCTION"] = row
+        info["lighting"]["extinction"] = "sheet-area/1"
     return data
 
 

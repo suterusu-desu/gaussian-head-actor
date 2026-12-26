@@ -39,7 +39,8 @@ class ApertureFit:
 
     def integration(self, w, k, size, *, aperture=True, all_sites=True):
         """Build both visibility and depth sampling at the wet exterior."""
-        return Integration.build(
+        return Integration.camera(
+            self.frame.actor,
             self.camera,
             w,
             k,

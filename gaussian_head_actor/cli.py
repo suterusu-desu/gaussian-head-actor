@@ -51,6 +51,16 @@ def build_parser() -> argparse.ArgumentParser:
     optics.add_argument("--lid-epochs", type=int, default=4)
     optics.add_argument("--film-views", type=int, default=66, help="Use 0 to skip film calibration")
 
+    extinction = sub.add_parser(
+        "neutral-extinction", help="Calibrate camera coverage on a fitted hair volume"
+    )
+    extinction.add_argument("bundle", type=Path)
+    extinction.add_argument("actor", type=Path, help="Bound actor.json")
+    extinction.add_argument("material", type=Path, help="Existing lighting NPZ")
+    extinction.add_argument("--targets", type=Path, required=True, help="Matted RGB in bundle order")
+    extinction.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
+    extinction.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
+
     deliver = sub.add_parser(
         "neutral-export", help="Check and export a bound neutral with intrinsic material"
     )
@@ -342,6 +352,10 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
         from .raw.intrinsics import fit_neutral
 
         return fit_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-extinction":
+        from .raw.extinction import fit_neutral_extinction
+
+        return fit_neutral_extinction(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "neutral-export":
         from .volumetric.relight.delivery import export_neutral
 

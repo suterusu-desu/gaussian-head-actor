@@ -50,6 +50,7 @@ class LitActor:
         self.studio = studio
         self.charts = Charts.from_labels(material.charts)
         self.layer = OpticalLayer.bind(surface)
+        self.extinction = None
         self.boundary = WetBoundary.bind(surface)
         self.eyes = eyes if eyes is not None else self.layer.seed
 
@@ -110,10 +111,11 @@ class LitFrame:
     def _pass(self, w, k, size, light, cap, *, samples, aperture, calibrating=False):
         f = self.actor
         p = self.snapshot.pose
+        extinction = getattr(f, "extinction", None)
         # During optical fitting retain the non-eye contributions to
         # mixed rays but skip work on occluded torso and hair samples.
         if calibrating:
-            ids = Integration.build(p, w, k, size).index
+            ids = Integration.camera(f, p, w, k, size).index
         else:
             ids = torch.arange(len(p.x), device=p.x.device)
         parts, _ = f.material.shade(p, w, ids, light)
@@ -123,12 +125,22 @@ class LitFrame:
 
         def draw(x, q, s, o, payload, w, k, n):
             if calibrating:
+                if extinction is not None:
+                    camera = replace(p, x=x, q=q, s=s, o=o)
+                    o = extinction.sample(camera, w, k)
                 return rasterize(x, q, s, o, payload, w, k, n)
             # Include the shift from pigment to wet exterior in BOTH
             # the visibility witness and the actual splat projection.
             camera = replace(p, x=x, q=q, s=s, o=o)
-            quadrature = Integration.build(
-                camera, w, k, n, f.charts, aperture=aperture, all_sites=True
+            quadrature = Integration.camera(
+                f,
+                camera,
+                w,
+                k,
+                n,
+                f.charts,
+                aperture=aperture,
+                all_sites=True,
             )
             return quadrature.draw(camera, payload)
 

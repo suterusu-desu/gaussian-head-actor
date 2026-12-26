@@ -490,6 +490,20 @@ def check(attributes, mesh, faces, contract):
     if "_SUPPORT_FACTOR" in attributes:
         factor = attributes["_SUPPORT_FACTOR"]
         test(factor.shape == (n,) and np.all(factor > 0), "invalid support factor")
+    extinction = "_CAMERA_EXTINCTION" in attributes
+    model = contract.get("lighting", {}).get("extinction")
+    test(
+        model == "sheet-area/1" if extinction else model is None,
+        "unknown or incomplete extinction model",
+    )
+    if extinction:
+        fit = attributes["_CAMERA_EXTINCTION"]
+        test(
+            fit.shape == (n, 2)
+            and np.all((fit[:, 0] >= -1.22) & (fit[:, 0] <= np.float32(np.log(255.0))))
+            and np.all((fit[:, 1] >= 0) & (fit[:, 1] <= 1)),
+            "invalid camera extinction",
+        )
     if "_SHADING_NORMAL" in attributes:
         test(unit(attributes["_SHADING_NORMAL"]), "invalid shading normal")
     test((opacity >= 0) & (opacity <= 1), "opacity outside 0 to 1")

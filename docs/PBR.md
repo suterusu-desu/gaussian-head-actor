@@ -61,6 +61,9 @@ camera matrices `W` and `K`. Check that the dark render has zero radiance,
 including both eyes, and that `outer_alpha` is zero. Inspect the entire
 outline under a hard moving lamp.
 
+After the final fit you can [calibrate the camera footprint of hair](neutral-extinction.md).
+Use the resulting archive for both rendering and export.
+
 ## Optional eye refinement
 
 Use `--refine-optics` during the fit, or run the following on a saved
@@ -135,6 +138,9 @@ log-odds representation clips opacity to [0.000001, 0.999999].
 - `_SUPPORT_FACTOR` is already included in the file's standard deviations.
   As in `splat_export.pose`, apply it to world-space thickness and size
   limits as well when deforming those footprints.
+- Optional `_CAMERA_EXTINCTION` holds log peak and area slope. Apply
+  [the camera filter](neutral-extinction.md) only to viewing rays, after
+  deforming the footprints. Leave the stored opacity unchanged for shadows.
 - `source_sha256` identifies the lighting archive and
   `lighting.binding_sha256` identifies its binding. Keep both with the GLB.
   A generic point viewer displays the preview without wet-eye optics,

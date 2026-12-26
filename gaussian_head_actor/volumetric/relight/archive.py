@@ -103,7 +103,14 @@ def save_fit(path, actor, *, metadata=None):
         "conserve": actor.material.conserve,
         "fit": metadata or {},
     }
+    extinction = getattr(actor, "extinction", None)
+    if extinction is not None:
+        if extinction.binding != actor.surface.binding_id:
+            raise ValueError("Camera extinction belongs to another binding")
+        header["extinction"] = "sheet-area/1"
     arrays = {"manifest": np.asarray(json.dumps(header, allow_nan=False))}
+    if extinction is not None:
+        arrays["camera_extinction"] = extinction.coefficients.cpu().numpy()
     _header(arrays, actor.surface.binding_id)
     arrays.update(_arrays(actor.material, "surface_"))
     arrays.update(_arrays(l, "light_"))
@@ -145,4 +152,23 @@ def load_fit(path, surface):
         ):
             raise ValueError("Invalid light configuration")
         eyes = OpticalMaterial.from_arrays(archive, device=surface.device)
-        return LitActor(surface, m, l, eyes)
+        actor = LitActor(surface, m, l, eyes)
+        if "extinction" in header or "camera_extinction" in archive:
+            from .extinction import CameraExtinction
+
+            if (
+                header.get("extinction") != "sheet-area/1"
+                or "camera_extinction" not in archive
+            ):
+                raise ValueError("Missing or unsupported camera extinction")
+            raw = archive["camera_extinction"]
+            if (
+                raw.dtype != np.float32
+                or raw.ndim != 2
+                or raw.shape[1] != 2
+                or len(raw) > len(surface.hair)
+            ):
+                raise ValueError("Invalid camera extinction table")
+            table = torch.as_tensor(raw, device=surface.device)
+            actor.extinction = CameraExtinction(surface, table)
+        return actor

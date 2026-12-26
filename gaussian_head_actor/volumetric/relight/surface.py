@@ -230,6 +230,11 @@ class BoundSurface:
         self.coat = part == PART_CORNEA
         self.hair = part == PART_HAIR
         self.fibers = torch.where(self.hair)[0]
+        self.tissue_confidence = (
+            self.rest.new_tensor(field["tissue_confidence"])
+            if "tissue_confidence" in field
+            else None
+        )
         self.margin = torch.where((part == PART_LID_UPPER) | (part == PART_LID_LOWER))[
             0
         ]
