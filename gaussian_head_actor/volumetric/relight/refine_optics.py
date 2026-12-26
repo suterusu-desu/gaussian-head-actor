@@ -17,6 +17,7 @@ def refine_optics(
     lid_views=104,
     lid_epochs=4,
     film_views=66,
+    sclera_views=0,
     shadow_size=1280,
     slices=64,
 ):
@@ -24,11 +25,11 @@ def refine_optics(
 
     A zero view count disables that part of the pass. Photographs owns
     the training split. No dynamic expression images or held-out views
-    enter either objective.
+    enter any objective.
     """
     if (
-        any(type(v) is not int or v < 0 for v in (lid_views, film_views))
-        or not lid_views + film_views
+        any(type(v) is not int or v < 0 for v in (lid_views, film_views, sclera_views))
+        or not lid_views + film_views + sclera_views
         or (lid_views and (type(lid_epochs) is not int or lid_epochs < 2))
     ):
         raise ValueError("Invalid optical refinement schedule")
@@ -47,4 +48,10 @@ def refine_optics(
         report["film"] = result
         slope = actor.eyes.iris.new_tensor([result["slope"]])
         actor.eyes = replace(actor.eyes, slope=slope).validate()
+    if sclera_views:
+        from .scleral_fit import refit_sclera
+
+        report["sclera"] = refit_sclera(
+            fit, photos, views=sclera_views, size=shadow_size, slices=slices
+        )
     return report

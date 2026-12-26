@@ -26,7 +26,9 @@ def _combine(observations):
 
     def concatenate(field):
         values = [getattr(u.samples, field.name) for u in rows]
-        if field.name == "distance" and any(v is None for v in values):
+        if field.name in ("distance", "shell_energy", "medial") and any(
+            v is None for v in values
+        ):
             return None
         return torch.cat([v.detach() for v in values])
 
@@ -104,6 +106,8 @@ def _stage(seed, rows, generator, steps, batch_size, *, chart, radial=False):
             seed.mix if chart else blend.softmax(0),
             tint_rgb[1:] if radial else seed.profile,
             seed.slope,
+            seed.shell,
+            seed.diffusion,
         )
 
     for step in range(steps):

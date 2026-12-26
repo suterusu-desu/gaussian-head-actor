@@ -17,6 +17,7 @@ from .optical_boundary import WetBoundary
 from .optical_fit import fit_optics
 from .radiometry import SoftboxStudio, combine
 from .render import encode, rasterize
+from .scleral_paths import ScleralPaths
 from .surface import BoundSurface
 from .tear_film import angular_filter
 
@@ -99,6 +100,7 @@ class LitFrame:
         self.snapshot = snapshot
         self.seen = None
         self.cap = None
+        self.paths = None
 
     @torch.no_grad()
     def prepare_studio(self, *, size=1280, slices=64):
@@ -107,8 +109,39 @@ class LitFrame:
             self.snapshot, a.studio.grid, size=size, slices=slices
         )
         self.cap = CapGrid.build(self.snapshot, a.studio.grid, size=size, slices=slices)
+        self.paths = None
 
-    def _pass(self, w, k, size, light, cap, *, samples, aperture, calibrating=False):
+    def scleral_paths(self, *, studio=False):
+        """Cache one posed exterior. Novel lamps cast directly at each site."""
+        a = self.actor
+        if self.paths is None:
+            self.paths = ScleralPaths.bind(
+                self.snapshot, a.layer, a.boundary.pose(self.snapshot)
+            )
+        if self.paths.snapshot is not self.snapshot:
+            raise ValueError("stale scleral visibility")
+        if studio and self.paths.seen is None:
+            if self.cap is None or self.cap.snapshot is not self.snapshot:
+                raise ValueError("prepare studio visibility before fitting")
+            options = self.cap.options
+            self.paths.prepare(
+                a.studio.grid, size=options["size"], slices=options["slices"]
+            )
+        return self.paths
+
+    def _pass(
+        self,
+        w,
+        k,
+        size,
+        light,
+        cap,
+        *,
+        samples,
+        aperture,
+        calibrating=False,
+        illuminate=None,
+    ):
         f = self.actor
         p = self.snapshot.pose
         extinction = getattr(f, "extinction", None)
@@ -144,12 +177,23 @@ class LitFrame:
             )
             return quadrature.draw(camera, payload)
 
+        core = light(f.layer.inner)
+        shell = None
+        if getattr(f.eyes, "shell", None) is not None:
+            paths = self.scleral_paths(studio=illuminate is not None)
+            wet = (
+                cap(paths.point, paths.normal)
+                if illuminate is None
+                else illuminate(paths.seen)
+            )
+            shell = paths.irradiance(core, wet, f.eyes.diffusion)
         return f.layer.project(
             self.snapshot,
             w,
             k,
             size,
-            light(f.layer.inner),
+            core,
+            shell_energy=shell,
             features=features,
             cap=cap,
             draw=draw,
@@ -184,6 +228,7 @@ class LitFrame:
             samples=samples,
             aperture=aperture,
             calibrating=calibrating,
+            illuminate=illuminate,
         )
 
     def studio(self, w, k, size, **options):

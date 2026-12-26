@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     optics = sub.add_parser(
-        "neutral-optics", help="Refine upper lids and film in a new copy of a fitted material"
+        "neutral-optics", help="Refine lids, tear film or sclera in a new copy of a fitted material"
     )
     optics.add_argument("bundle", type=Path)
     optics.add_argument("actor", type=Path, help="Bound actor.json")
@@ -50,6 +50,14 @@ def build_parser() -> argparse.ArgumentParser:
     optics.add_argument("--lid-views", type=int, default=104, help="Use 0 to skip the lid solve")
     optics.add_argument("--lid-epochs", type=int, default=4)
     optics.add_argument("--film-views", type=int, default=66, help="Use 0 to skip film calibration")
+
+    for command in (inv, optics):
+        command.add_argument(
+            "--sclera-views",
+            type=int,
+            default=0,
+            help="Fit paired scleral transport and iris pigment on N training views (0 to skip)",
+        )
 
     extinction = sub.add_parser(
         "neutral-extinction", help="Calibrate camera coverage on a fitted hair volume"

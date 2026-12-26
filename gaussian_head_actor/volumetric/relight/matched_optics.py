@@ -64,6 +64,11 @@ class ApertureFit:
             raise ValueError("stale aperture visibility")
         with torch.no_grad():
             source = self.light(plan, take)(actor.layer.inner)
+            shell = None
+            if getattr(actor.eyes, "shell", None) is not None:
+                paths = frame.scleral_paths(studio=True)
+                wet = studio.rays(paths.seen, take, plan.w)
+                shell = paths.irradiance(source, wet, actor.eyes.diffusion)
             key = studio.key_index
             casts = frame.cap.lights(
                 lambda v: studio.rays(v, take, plan.w),
@@ -99,6 +104,7 @@ class ApertureFit:
                 plan.size,
                 source,
                 features=colors,
+                shell_energy=shell,
                 cap=cap,
                 draw=draw,
                 samples=samples,

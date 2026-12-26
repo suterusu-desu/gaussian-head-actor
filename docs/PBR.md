@@ -82,6 +82,58 @@ smooth interface when the observations disagree. Use `--lid-views 0` or
 `--film-views 0` to isolate the other change. Check closed lids, oblique
 gaze and the reflected peak under a narrow moving source separately.
 
+### Iris and sclera
+
+To compare an existing fit with one additional eye solve, use the same
+bundle, original sources and matte stack. Keep the input archive for a
+matched comparison.
+
+```sh
+gaussian-head-actor neutral-optics volume actor/actor.json optics.npz --originals native.npy --targets matte.npy --lid-views 0 --film-views 0 --sclera-views 80 --out shell.npz
+gaussian-head-actor neutral-render actor/actor.json shell.npz --yaw 0 --gaze 22 0 --out lateral.png
+gaussian-head-actor neutral-render actor/actor.json shell.npz --yaw -55 --gaze -22 0 --toward 1 -0.3 -1 --power 3 3 3 --radius 18 --distance 900 --samples 5 --out near.png
+```
+
+Both `neutral-fit` and `neutral-optics` accept `--sclera-views N`. The
+default of zero skips this step. A positive count limits how many eligible
+training views supply native RGB. On a fresh fit add `--refine-optics` to
+solve the lids and film first. On a saved archive those two passes run by
+default. The two zero counts above isolate the new solve.
+
+The fit adjusts one measured iris map per eye, its registration and a
+shared magnification. It fits one pair of pigment profiles and one pair of
+scattering mixtures for the nasal and temporal regions shared across both
+eyes. Two gaze probes use the training cameras to discourage a change in
+relative brightness between eyes. These probes have no image targets.
+There is no gaze-dependent exposure or runtime gain.
+
+During rendering, the recessed pigment and wet surface receive separate
+shadow queries. Light can spread within each eye before the renderer
+integrates it through the original aperture. The wet surface adds no
+opacity. A near lamp recomputes direction and falloff at both depths.
+The archive includes transport weights and pigment profiles when the solve
+succeeds. Existing archives without them retain the earlier single-depth
+transport. To check a newly requested solve, inspect its record.
+
+```python
+import json
+import numpy as np
+
+with np.load("shell.npz", allow_pickle=False) as archive:
+    report = json.loads(archive["manifest"].item())["fit"]["optics"]["sclera"]
+    print(report)
+    if report["applied"]:
+        np.testing.assert_allclose(archive["optical_diffusion"].sum(axis=1), 1, atol=2e-6)
+```
+
+If the report says `applied: false`, read the recorded reason. Insufficient
+paired visibility or inconclusive scleral evidence leaves the previous eye
+material intact for this step. Compare against untouched held-out views,
+including the far eye. Sweep a narrow lamp and check both directions of
+lateral gaze and a full blink. Compare unclipped linear output as well as
+the display image. A saturated catchlight in the PNG can hide changes in
+peak radiance.
+
 ## Multiple sources and calibrated cameras
 
 ```python

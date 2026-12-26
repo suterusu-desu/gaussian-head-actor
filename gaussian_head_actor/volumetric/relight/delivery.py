@@ -23,6 +23,7 @@ from .frames import bend
 from .material import KINDS
 from .optical import OpticalSamples, scleral_distance
 from .render import encode
+from .scleral_exchange import Meridian
 from .surface import BoundSurface
 
 
@@ -51,6 +52,12 @@ def _globe_color(surface, snapshot, optics):
         fresnel=xy.new_zeros(count, 1),
         reflection=xy.new_zeros(count, 3),
         distance=dist.reshape(-1, 1),
+        shell_energy=xy.new_ones(count, 3) if optics.shell is not None else None,
+        medial=(
+            Meridian.from_rest(snapshot.globe, measured, side).weight[:, 0]
+            if optics.shell is not None
+            else None
+        ),
     )
     return samples.radiance(optics).clamp(0.0, 1.0)
 

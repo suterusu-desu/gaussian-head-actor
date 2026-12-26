@@ -26,12 +26,15 @@ def fit_neutral(
     out,
     eye_views=156,
     refine_optics=False,
+    sclera_views=0,
     **options,
 ):
     if Path(out).suffix.lower() != ".npz" or Path(out).exists():
         raise ValueError("Specify a new .npz output file")
     if eye_views < 1:
         raise ValueError("Need positive eye view count")
+    if type(sclera_views) is not int or sclera_views < 0:
+        raise ValueError("Need nonnegative scleral view count")
     schedule = Schedule(**options)
     capture = read_bundle(bundle)
     surface = BoundSurface.open(actor, capture)
@@ -54,11 +57,17 @@ def fit_neutral(
     report["eyes"] = result.calibrate_eyes(
         photos, views=eye_views, size=schedule.shadow_size, slices=schedule.slices
     )
-    if refine_optics:
+    if refine_optics or sclera_views:
         from ..volumetric.relight.refine_optics import refine_optics as refine
 
+        options = {} if refine_optics else {"lid_views": 0, "film_views": 0}
         report["optics"] = refine(
-            result, photos, shadow_size=schedule.shadow_size, slices=schedule.slices
+            result,
+            photos,
+            shadow_size=schedule.shadow_size,
+            slices=schedule.slices,
+            sclera_views=sclera_views,
+            **options,
         )
     return save_fit(out, result, metadata=report)
 
@@ -74,6 +83,7 @@ def fit_neutral_optics(
     lid_views=104,
     lid_epochs=4,
     film_views=66,
+    sclera_views=0,
 ):
     """Reuse a fitted archive, its binding and its calibrated training set."""
     import numpy as np
@@ -93,13 +103,18 @@ def fit_neutral_optics(
     photos = Photographs(capture, targets, originals, device=surface.device)
     if "takes" in report and report["takes"] != photos.names:
         raise ValueError("Expected the original training take order")
-    report["optics"] = refine_optics(
+    prior = report.get("optics", {})
+    if not isinstance(prior, dict):
+        raise TypeError("Invalid optical training record")
+    updated = refine_optics(
         result,
         photos,
         lid_views=lid_views,
         lid_epochs=lid_epochs,
         film_views=film_views,
+        sclera_views=sclera_views,
     )
+    report["optics"] = {**prior, **updated}
     return save_fit(out, result, metadata=report)
 
 

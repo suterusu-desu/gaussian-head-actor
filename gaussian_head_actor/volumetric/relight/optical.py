@@ -22,6 +22,7 @@ from .globe_diffuse import Exchange
 from .grazing import grazing_rays
 from .ocular import Globe, camera_grid, dot, glint, sample_chart, transport, unit
 from .render import rasterize
+from .scleral_exchange import Meridian
 from .tear_film import angular_filter
 
 if TYPE_CHECKING:
@@ -36,8 +37,10 @@ class OpticalMaterial:
     The columns of mix are spectral convex combinations of direct, narrow
     and broad irradiance. The two offsets, in iris-radius units, express
     registration in the authored globe frame. Two optional shared radial
-    pigment anchors extend the per-eye scleral color at the limbus. No view
-    data is serialized.
+    pigment anchors extend the per-eye scleral color at the limbus.
+    The optional shell has two profiles of three RGB knots and a convex
+    six-path diffusion mixture per profile. The two eyes share these
+    quantities. No camera, light, pose or image data is serialized.
     """
 
     iris: torch.Tensor
@@ -48,6 +51,8 @@ class OpticalMaterial:
     mix: torch.Tensor
     profile: torch.Tensor | None = None
     slope: torch.Tensor | None = None
+    shell: torch.Tensor | None = None
+    diffusion: torch.Tensor | None = None
 
     @property
     def film_slope(self):
@@ -72,13 +77,22 @@ class OpticalMaterial:
                 raise ValueError(f"invalid optical material shape for {name}")
         if self.profile is not None and self.profile.shape != (2, 3):
             raise ValueError("expected two shared RGB scleral anchors")
+        if (self.shell is None) != (self.diffusion is None):
+            raise ValueError("need both scleral pigments and diffusion")
+        if self.shell is not None:
+            if self.shell.shape != (2, 3, 3) or self.diffusion.shape != (2, 6):
+                raise ValueError("invalid scleral shell shape")
+            if not torch.allclose(
+                self.diffusion.sum(1), self.diffusion.new_ones(2), atol=2.0e-6, rtol=0.0
+            ):
+                raise ValueError("nonconservative scleral diffusion")
         if self.slope is not None:
             if self.slope.shape != (1,):
                 raise ValueError("expected one shared RMS film slope")
             angular_filter(self.film_slope)
         for f in fields(self):
             value = getattr(self, f.name)
-            if f.name in ("profile", "slope") and value is None:
+            if f.name in ("profile", "slope", "shell", "diffusion") and value is None:
                 continue
             if (
                 value.device != self.iris.device
@@ -90,7 +104,15 @@ class OpticalMaterial:
             raise ValueError("expected floating optical data")
         if any(
             ((x < 0) | (x > 1)).any()
-            for x in (self.iris, self.sclera, self.mix, self.transition, self.profile)
+            for x in (
+                self.iris,
+                self.sclera,
+                self.mix,
+                self.transition,
+                self.profile,
+                self.shell,
+                self.diffusion,
+            )
             if x is not None
         ):
             raise ValueError("expected normalized pigments and transfer")
@@ -118,7 +140,12 @@ class OpticalMaterial:
         values = []
         for f in fields(cls):
             name = prefix + f.name
-            if name not in arrays and f.name in ("profile", "slope"):
+            if name not in arrays and f.name in (
+                "profile",
+                "slope",
+                "shell",
+                "diffusion",
+            ):
                 values.append(None)
                 continue
             if name not in arrays:
@@ -210,6 +237,15 @@ def scleral_distance(globe, outward):
     return (theta / angle - 1.0).clamp(0.0, 1.0)
 
 
+def scleral_knots(distance):
+    """A partition of unity along the arc from the limbus to the outer globe."""
+    t = distance * 2.0
+    x = t.clamp(0.0, 1.0)
+    y = (t - 1.0).clamp(0.0, 1.0)
+    a, b = x.square() * (3.0 - 2.0 * x), y.square() * (3.0 - 2.0 * y)
+    return torch.stack((1.0 - a, a - b, b), -1)
+
+
 @dataclass
 class OpticalSamples:
     """One row per contributing (pixel, eye), including the subpixel quadrature."""
@@ -222,6 +258,8 @@ class OpticalSamples:
     fresnel: torch.Tensor
     reflection: torch.Tensor
     distance: torch.Tensor | None = None
+    shell_energy: torch.Tensor | None = None
+    medial: torch.Tensor | None = None
 
     def __getitem__(self, rows):
         return type(self)(
@@ -237,6 +275,15 @@ class OpticalSamples:
         Interpolate with zero derivative at each knot. Beyond the measured
         interval, hold the outer color without extrapolation.
         """
+        if material.shell is not None:
+            if self.medial is None or self.medial.shape != self.side.shape:
+                raise ValueError("missing registered medial coordinates")
+            if self.distance is None or self.distance.shape != self.limit.shape:
+                raise ValueError("missing registered scleral distance")
+            knots = torch.lerp(
+                material.shell[1], material.shell[0], self.medial[:, None, None]
+            )
+            return scleral_knots(self.distance) @ knots
         start = material.sclera[self.side, None]
         if material.profile is None:
             return start
@@ -251,17 +298,36 @@ class OpticalSamples:
         a = 2.0 * self.distance[..., None]
         return torch.lerp(torch.lerp(start, mid, smooth(a)), end, smooth(a - 1.0))
 
-    def radiance(self, material: OpticalMaterial):
-        """Premultiplied flux. Irradiance and glints have the same physical mass."""
-        n, s = self.limit.shape
+    def iris_support(self, material):
+        """A refracted coordinate and continuous iris fraction per ray."""
         xy = (
             self.coordinate - material.offset[self.side, None]
         ) * material.log_scale.exp()
         pos = xy.norm(dim=2)
         fraction = ((1.0 - pos) / material.transition).clamp(0.0, 1.0)
         fraction = fraction.square() * (3.0 - 2.0 * fraction) * self.limit
+        return xy, fraction
+
+    def radiance(self, material: OpticalMaterial):
+        """Premultiplied flux. Irradiance and glints have the same physical mass."""
+        n, s = self.limit.shape
+        xy, fraction = self.iris_support(material)
         group = self.side[:, None].expand(-1, s).reshape(-1)
         pigment = sample_chart(material.iris, group, xy.reshape(-1, 2)).reshape(n, s, 3)
+        if material.shell is not None:
+            if self.shell_energy is None or self.shell_energy.shape != (n, 3):
+                raise ValueError("missing posed scleral irradiance")
+            visibility = 1.0 - self.limit * self.fresnel
+            iris = (pigment * (visibility * fraction)[..., None]).mean(1)
+            white = (
+                self.scleral_pigment(material)
+                * (visibility * (1.0 - fraction))[..., None]
+            ).mean(1)
+            return (
+                iris * (self.energy * material.mix).sum(1)
+                + white * self.shell_energy
+                + self.coverage * self.reflection
+            )
         body = torch.lerp(self.scleral_pigment(material), pigment, fraction[..., None])
         transmitted = (body * (1.0 - self.limit * self.fresnel)[..., None]).mean(1)
         irradiance = (self.energy * material.mix).sum(1)
@@ -325,6 +391,7 @@ class OpticalLayer:
     filters: tuple[Exchange, Exchange]
     seed: OpticalMaterial
     count: int
+    meridian: Meridian | None = None
 
     @classmethod
     @torch.no_grad()
@@ -347,7 +414,14 @@ class OpticalLayer:
             source.new_tensor([0.15]),
             mix,
         ).validate()
-        return cls(i, side, (small, large), seed, len(surface.seed))
+        return cls(
+            i,
+            side,
+            (small, large),
+            seed,
+            len(surface.seed),
+            Meridian.from_rest(g, coords, side),
+        )
 
     def irradiance(self, snapshot: Snapshot, rays: Rays):
         """Three N x RGB basis functions, all sharing one area measure."""
@@ -386,6 +460,7 @@ class OpticalLayer:
         shadow_size=1024,
         shadow_samples=12,
         boundary: WetBoundary | None = None,
+        shell_energy=None,
         grazing=False,
         slope=0.0,
     ):
@@ -402,6 +477,10 @@ class OpticalLayer:
         with an additional conic quadrature. A measured positive RMS slope
         integrates a masked dielectric over the same wet surface. The
         variance is the remaining source filter. All options preserve opacity.
+
+        Optional shell_energy is linear irradiance at the inner sites after
+        conservative redistribution on the measured wet exterior. It occupies
+        three extra channels of the same integral, never a new opacity.
 
         features is N by 3 linear light at all sites. Its inner sites are
         replaced, not added twice. Omitting it yields just the eye contribution
@@ -422,26 +501,31 @@ class OpticalLayer:
         if getattr(cap, "snapshot", snapshot) is not snapshot:
             raise ValueError("stale optical interface geometry")
         energy = self.irradiance(snapshot, rays)
-        pack = p.x.new_zeros(len(p.x), 23)
+        columns = 13 if shell_energy is not None else 10
+        pack = p.x.new_zeros(len(p.x), 3 + 2 * columns)
         if features is not None:
             pack[:, :3] = features
             pack[self.inner, :3] = 0.0
-        tissue = pack[:, 3:].view(len(p.x), 2, 10)
+        tissue = pack[:, 3:].view(len(p.x), 2, columns)
         tissue[self.inner, self.side, 0] = 1.0
-        tissue[self.inner, self.side, 1:] = energy.flatten(1)
+        tissue[self.inner, self.side, 1:10] = energy.flatten(1)
+        if shell_energy is not None:
+            if self.meridian is None or shell_energy.shape != (len(self.inner), 3):
+                raise ValueError("missing ocular coordinates or invalid shell energy")
+            tissue[self.inner, self.side, 10:] = shell_energy
         if boundary is not None and (
             boundary.inner is not self.inner or boundary.side is not self.side
         ):
             raise ValueError("bind the wet boundary and pigments on the same surface")
         camera = p if boundary is None else boundary.pose(snapshot)
         image, alpha = draw(camera.x, camera.q, camera.s, p.o, pack, w, k, size)
-        slots = image[:, :, 3:].reshape(*image.shape[:2], 2, 10)
+        slots = image[:, :, 3:].reshape(*image.shape[:2], 2, columns)
         y, x, side = torch.where(slots[..., 0] > 0.0)
         mass = slots[y, x, side]
         pixel = y * image.shape[1] + x
         count = samples * samples
+        xy = torch.stack([x, y], 1).to(w) + 0.5
         if len(side):
-            xy = torch.stack([x, y], 1).to(w) + 0.5
             origin, view = camera_grid(xy, w, k, samples)
             geometry = snapshot.globe[side.repeat_interleave(count)]
             hit = transport(geometry, origin, view.reshape(-1, 3))
@@ -507,11 +591,15 @@ class OpticalLayer:
         values = OpticalSamples(
             side,
             mass[:, :1],
-            mass[:, 1:].reshape(-1, 3, 3),
+            mass[:, 1:10].reshape(-1, 3, 3),
             coord,
             limit,
             fresnel,
             specular,
             distance,
+            None if shell_energy is None else mass[:, 10:],
+            None
+            if shell_energy is None
+            else self.meridian.projected(snapshot.globe, side, xy, w, k),
         )
         return OpticalPass(image[:, :, :3], alpha, pixel, values)
