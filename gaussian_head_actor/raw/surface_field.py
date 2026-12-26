@@ -144,6 +144,20 @@ def coverage_area(rest, faces, lid, poses):
     return envelope, np.sqrt(area / np.maximum(envelope, 1e-12))
 
 
+def recessed_skin(faces, groups):
+    """Skin can also line an opening, e.g. the inside of the nose.
+
+    The exterior group stops at the anterior rim. Omitting the adjacent
+    interior triangles can expose the opposite cheek to cameras and lights,
+    even on rays with full accumulated opacity. Treat oral and orbital
+    junctions separately, including any face that touches their boundaries.
+    """
+    lining = groups["skin"][faces].all(1) & ~groups["skin_exterior"][faces].all(1)
+    for name in ("eye_sockets", "eyes", "mouth_sock", "upper_lip", "lower_lip"):
+        lining &= ~groups[name][faces].any(1)
+    return lining
+
+
 def _sample_regions(rig, part, mobile, density, rng, envelope=False):
     f = rig.F_np
     poses = []
@@ -191,6 +205,13 @@ def _sample_regions(rig, part, mobile, density, rng, envelope=False):
         ):
             if region.any():
                 layers.append((region, den, 1, 0, 1.11 / np.sqrt(den), 0.9))
+    # A narrow inward-facing fold needs the same coverage as lip tissue.
+    # Draw last, preserving the original sampling sequence on the rest.
+    lining = recessed_skin(f, rig.G) & ~mobile
+    if lining.any():
+        part[lining] = PART_SKIN
+        den = max(18.0, density)
+        layers.append((lining, den, 2, 0, 1.16 / np.sqrt(den), 0.91))
     draws = [
         _sample(area, select, den, floor, rng, kind, radius, op)
         for select, den, floor, kind, radius, op in layers

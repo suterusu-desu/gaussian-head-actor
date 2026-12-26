@@ -116,6 +116,16 @@ silhouette fit to inconsistent captures can distort the ears or neck.
 Retain the original head. Never accumulate proposals from repeated fits
 to the same systematic error.
 
+## Inward-facing tissue
+
+Include the recessed skin triangles lining the nostrils. The exterior
+selection ends at the rim, even though these triangles can be the first
+hit from below and in profile. The extra samples inherit their actual
+triangle, barycentrics and measured texture and join the shadow caster.
+Check visible triangle IDs against ray intersections of the posed cage.
+Also verify the color contributors in the image. A ray can otherwise reach
+the far cheek through an omitted triangle and still have full opacity.
+
 ## Validation
 
 Keep held cameras and native targets fixed. Show the entire head over
