@@ -22,6 +22,7 @@ from .globe_diffuse import Exchange
 from .grazing import grazing_rays
 from .ocular import Globe, camera_grid, dot, glint, sample_chart, transport, unit
 from .render import rasterize
+from .tear_film import angular_filter
 
 if TYPE_CHECKING:
     from .optical_boundary import WetBoundary
@@ -46,6 +47,12 @@ class OpticalMaterial:
     transition: torch.Tensor
     mix: torch.Tensor
     profile: torch.Tensor | None = None
+    slope: torch.Tensor | None = None
+
+    @property
+    def film_slope(self):
+        """RMS facet slope. Archives that predate the fit use a mirror."""
+        return 0.0 if self.slope is None else float(self.slope.item())
 
     def validate(self):
         if (
@@ -65,9 +72,13 @@ class OpticalMaterial:
                 raise ValueError(f"invalid optical material shape for {name}")
         if self.profile is not None and self.profile.shape != (2, 3):
             raise ValueError("expected two shared RGB scleral anchors")
+        if self.slope is not None:
+            if self.slope.shape != (1,):
+                raise ValueError("expected one shared RMS film slope")
+            angular_filter(self.film_slope)
         for f in fields(self):
             value = getattr(self, f.name)
-            if f.name == "profile" and value is None:
+            if f.name in ("profile", "slope") and value is None:
                 continue
             if (
                 value.device != self.iris.device
@@ -107,7 +118,8 @@ class OpticalMaterial:
         values = []
         for f in fields(cls):
             name = prefix + f.name
-            if name not in arrays and f.name == "profile":
+            if name not in arrays and f.name in ("profile", "slope"):
+                values.append(None)
                 continue
             if name not in arrays:
                 raise ValueError(f"missing optical field {name}")

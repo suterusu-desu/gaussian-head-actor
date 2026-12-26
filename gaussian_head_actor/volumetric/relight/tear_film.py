@@ -17,6 +17,24 @@ from gaussian_capture.relight.shading import gather
 
 from .ocular import dot, finite_disk, glint, unit
 
+MAX_SLOPE = 0.044
+
+
+def angular_filter(slope):
+    """Reserve angular width for the physical slope without amplifying glints.
+
+    With u = 1 - cos(theta), a normalized, zero-radius logistic source
+    of width v has D(u)/D(0) = 1 - u/(2v) + O((u/v)^3) and D(0) ~ 1/v.
+    The reflected direction of an isotropic slope of RMS m has mean u
+    of m^2 * (1 + cos(incidence)^2) to second order before masking.
+    Deduct the smaller, grazing-angle peak correction m^2 / 2 from v.
+    Matching the entire angular second moment instead can create a
+    higher point-source peak than a perfect mirror at oblique views.
+    """
+    if type(slope) not in (int, float) or not 0.0 <= slope <= MAX_SLOPE:
+        raise ValueError("Unsupported RMS corneal slope")
+    return 0.006 - 0.5 * slope * slope
+
 
 @lru_cache(maxsize=8)
 def _nodes(order):

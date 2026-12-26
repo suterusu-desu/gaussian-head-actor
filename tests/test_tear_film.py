@@ -8,7 +8,7 @@ import torch
 from gaussian_capture.relight.light import Rays
 
 from gaussian_head_actor.volumetric.relight.ocular import bend, glint
-from gaussian_head_actor.volumetric.relight.tear_film import reflect
+from gaussian_head_actor.volumetric.relight.tear_film import angular_filter, reflect
 
 
 def _sweep():
@@ -102,3 +102,16 @@ def test_invalid_quadrature():
     ):
         with pytest.raises(ValueError, match="quadrature"):
             reflect(sample, lamp, **options)
+
+
+@pytest.mark.parametrize("slope", [0.018, 0.026, 0.032, 0.038, 0.044])
+def test_glancing_point_highlight_cannot_exceed_mirror_peak(slope):
+    sample = _sweep()
+    lamp = _emitter(sample.specular, 0.0, [1.0, 0.8, 0.2])
+    mirror, _ = reflect(sample, lamp)
+    width = angular_filter(slope)
+    value, _ = reflect(sample, lamp, slope=slope, variance=width)
+    resolved, _ = reflect(sample, lamp, slope=slope, variance=width, order=23)
+    assert (value <= mirror).all()
+    assert (resolved <= mirror).all()
+    assert (value - resolved).abs().max() < 0.004 * resolved.max()

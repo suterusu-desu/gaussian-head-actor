@@ -18,6 +18,7 @@ from .optical_fit import fit_optics
 from .radiometry import SoftboxStudio, combine
 from .render import encode, rasterize
 from .surface import BoundSurface
+from .tear_film import angular_filter
 
 
 @dataclass
@@ -143,6 +144,8 @@ class LitFrame:
             samples=samples,
             boundary=f.boundary,
             grazing=True,
+            slope=f.eyes.film_slope,
+            variance=angular_filter(f.eyes.film_slope),
         )
 
     @torch.no_grad()

@@ -103,6 +103,7 @@ def _stage(seed, rows, generator, steps, batch_size, *, chart, radial=False):
             edge.exp(),
             seed.mix if chart else blend.softmax(0),
             tint_rgb[1:] if radial else seed.profile,
+            seed.slope,
         )
 
     for step in range(steps):

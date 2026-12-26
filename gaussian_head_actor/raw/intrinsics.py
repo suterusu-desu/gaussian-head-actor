@@ -17,7 +17,17 @@ from ..volumetric.relight.physical import LitActor
 from ..volumetric.relight.surface import BoundSurface
 
 
-def fit_neutral(bundle, actor, *, targets, originals, out, eye_views=156, **options):
+def fit_neutral(
+    bundle,
+    actor,
+    *,
+    targets,
+    originals,
+    out,
+    eye_views=156,
+    refine_optics=False,
+    **options,
+):
     if Path(out).suffix.lower() != ".npz" or Path(out).exists():
         raise ValueError("Specify a new .npz output file")
     if eye_views < 1:
@@ -43,6 +53,52 @@ def fit_neutral(bundle, actor, *, targets, originals, out, eye_views=156, **opti
     result = LitActor(surface, material, studio)
     report["eyes"] = result.calibrate_eyes(
         photos, views=eye_views, size=schedule.shadow_size, slices=schedule.slices
+    )
+    if refine_optics:
+        from ..volumetric.relight.refine_optics import refine_optics as refine
+
+        report["optics"] = refine(
+            result, photos, shadow_size=schedule.shadow_size, slices=schedule.slices
+        )
+    return save_fit(out, result, metadata=report)
+
+
+def fit_neutral_optics(
+    bundle,
+    actor,
+    material,
+    *,
+    targets,
+    originals,
+    out,
+    lid_views=104,
+    lid_epochs=4,
+    film_views=66,
+):
+    """Reuse a fitted archive, its binding and its calibrated training set."""
+    import numpy as np
+
+    from ..volumetric.relight.archive import load_fit
+    from ..volumetric.relight.refine_optics import refine_optics
+
+    if Path(out).suffix.lower() != ".npz" or Path(out).exists():
+        raise ValueError("Specify a new .npz output file")
+    capture = read_bundle(bundle)
+    surface = BoundSurface.open(actor, capture)
+    result = load_fit(material, surface)
+    with np.load(material, allow_pickle=False) as source:
+        report = json.loads(str(source["manifest"].item())).get("fit", {})
+    if not isinstance(report, dict):
+        raise TypeError("Invalid training record")
+    photos = Photographs(capture, targets, originals, device=surface.device)
+    if "takes" in report and report["takes"] != photos.names:
+        raise ValueError("Expected the original training take order")
+    report["optics"] = refine_optics(
+        result,
+        photos,
+        lid_views=lid_views,
+        lid_epochs=lid_epochs,
+        film_views=film_views,
     )
     return save_fit(out, result, metadata=report)
 

@@ -61,6 +61,24 @@ camera matrices `W` and `K`. Check that the dark render has zero radiance,
 including both eyes, and that `outer_alpha` is zero. Inspect the entire
 outline under a hard moving lamp.
 
+## Optional eye refinement
+
+Use `--refine-optics` during the fit, or run the following on a saved
+lighting archive to compare the result without another full fit.
+
+```sh
+gaussian-head-actor neutral-optics volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --out optics.npz
+gaussian-head-actor neutral-render actor/actor.json optics.npz --yaw 55 --gaze -16 0 --out gaze.png
+```
+
+The upper lid solve uses the visible pigment and an estimate of how much of
+each fold unfolds on closure. A synthetic blink supplies geometric support.
+It supplies no new photographs. The film calibration estimates a single
+angular slope from matched reflections with a fixed light. It leaves a
+smooth interface when the observations disagree. Use `--lid-views 0` or
+`--film-views 0` to isolate the other change. Check closed lids, oblique
+gaze and the reflected peak under a narrow moving source separately.
+
 ## Multiple sources and calibrated cameras
 
 ```python

@@ -34,6 +34,22 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("--cache-views", type=int, default=0, help="Projection cache capacity in views")
     inv.add_argument("--eye-views", type=int, default=156)
     inv.add_argument("--measure-key", action=argparse.BooleanOptionalAction, default=True)
+    inv.add_argument(
+        "--refine-optics", action="store_true", help="Fit the folded upper lids and wet interface"
+    )
+
+    optics = sub.add_parser(
+        "neutral-optics", help="Refine upper lids and film in a new copy of a fitted material"
+    )
+    optics.add_argument("bundle", type=Path)
+    optics.add_argument("actor", type=Path, help="Bound actor.json")
+    optics.add_argument("material", type=Path, help="Existing lighting NPZ")
+    optics.add_argument("--targets", type=Path, required=True, help="Matted RGB in bundle order")
+    optics.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
+    optics.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
+    optics.add_argument("--lid-views", type=int, default=104, help="Use 0 to skip the lid solve")
+    optics.add_argument("--lid-epochs", type=int, default=4)
+    optics.add_argument("--film-views", type=int, default=66, help="Use 0 to skip film calibration")
 
     deliver = sub.add_parser(
         "neutral-export", help="Check and export a bound neutral with intrinsic material"
@@ -318,6 +334,10 @@ def _register_checkpoint(mpath: Path, key: str, ckpt_path: Path, *, set_default:
 def execute(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a parsed `gaussian-head` command and return a JSON-serializable report."""
     op = args.op
+    if op == "neutral-optics":
+        from .raw.intrinsics import fit_neutral_optics
+
+        return fit_neutral_optics(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "neutral-fit":
         from .raw.intrinsics import fit_neutral
 
