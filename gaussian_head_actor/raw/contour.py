@@ -21,9 +21,10 @@ from scipy.ndimage import (
     map_coordinates,
     median_filter,
 )
+from scipy.optimize import minimize
 from scipy.spatial import cKDTree
 
-from .neckline import metric_level, rows
+from .neckline import _segments, metric_level, rows
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ class TrainingViews:
             raise ValueError("Expected calibrated uint8 RGB frames in bundle order")
         return cls(frames, bundle.W, bundle.K, observation_ids(bundle))
 
-    def selected(self):
+    def selected(self, *, include_poles=False):
         w, k, ids = np.asarray(self.W), np.asarray(self.K), np.asarray(self.train)
         n = len(self.frames)
         if (
@@ -83,6 +84,8 @@ class TrainingViews:
             or np.any(k[:, 1, 1] <= 0)
         ):
             raise ValueError("Expected rigid cameras and positive focal lengths")
+        if include_poles:
+            return ids, w, k
         # Exclude angles from which the head occludes its own lower rim or
         # the neck is seen almost exactly along its axis.
         keep = (w[:, 2, 1] < 0.57) & (w[:, 2, 1] > -0.93)
@@ -134,6 +137,41 @@ def _project(x, projection):
     return uv[:, :, :2] / uv[:, :, 2:] - 0.5
 
 
+def _spline(angle, knots=36):
+    """Nonnegative periodic cubic weights, with four local controls per angle."""
+    t = np.asarray(angle)[:, None] - np.arange(knots) * (2 * np.pi / knots)
+    r = abs((t + np.pi) % (2 * np.pi) - np.pi) * (knots / (2 * np.pi))
+    return (np.maximum(2 - r, 0) ** 3 - 4 * np.maximum(1 - r, 0) ** 3) / 6
+
+
+def _preserve(request, risk):
+    """Project nonnegative strip withdrawals into per-camera area budgets.
+
+    The rows of risk are projected foreground area per unit withdrawal,
+    divided by the allowed loss. Relative entropy keeps unsupported controls
+    exactly zero. Its dual has nonnegative camera pressures and an analytic
+    gradient. The last rescaling enforces feasibility even at early stopping.
+    """
+    if (risk @ request <= 1).all():
+        return request
+
+    def dual(pressure):
+        amount = request * np.exp(-risk.T @ pressure)
+        return amount.sum() + pressure.sum(), 1.0 - risk @ amount
+
+    result = minimize(
+        dual,
+        np.zeros(len(risk)),
+        jac=True,
+        method="L-BFGS-B",
+        bounds=[(0.0, None)] * len(risk),
+    )
+    amount = request * np.exp(-risk.T @ result.x)
+    if not np.isfinite(amount).all():
+        raise ValueError("Invalid photographic support projection")
+    return amount / max(1.0, (risk @ amount).max())
+
+
 @dataclass
 class _Observation:
     """Training evidence local to the predicted contour, measured in pixels."""
@@ -144,14 +182,68 @@ class _Observation:
     distance: np.ndarray
     top_left: np.ndarray
 
-    def normal_distance(self, xy):
-        def query(pos):
-            q = pos - self.top_left
-            return map_coordinates(self.distance, q[:, ::-1].T, order=1, mode="nearest")
+    def query(self, xy):
+        q = xy - self.top_left
+        return map_coordinates(self.distance, q[:, ::-1].T, order=1, mode="nearest")
 
-        dx = query(xy + [1.2, 0]) - query(xy - [1.2, 0])
-        dy = query(xy + [0, 1.2]) - query(xy - [0, 1.2])
-        return query(xy), np.c_[dx, dy] / 2.4
+    def normal_distance(self, xy):
+        dx = self.query(xy + [1.2, 0]) - self.query(xy - [1.2, 0])
+        dy = self.query(xy + [0, 1.2]) - self.query(xy - [0, 1.2])
+        return self.query(xy), np.c_[dx, dy] / 2.4
+
+
+def _support(angle, span, rim, inside, observations, cameras, origin, mm, budget):
+    """Withdraw a short strip where several photographs show clear backing.
+
+    A lip measured against a darker lining does not have to be a silhouette.
+    Conversely, a strip on *either* side projecting into known background
+    cannot be supported by an opaque shell. Score the area swept out by the
+    strip using the same fixed cameras as the lip fit. Inconsistent orbits
+    must not turn one extreme view into a cut through visible material.
+    """
+    tangent = (np.roll(rim, -1, 1) - np.roll(rim, 1, 1)) * 0.5
+    travel = (rim - inside) / (0.02 * span)
+    signed = tangent[:, :, 0] * travel[:, :, 1] - tangent[:, :, 1] * travel[:, :, 0]
+    valid = np.empty(signed.shape, bool)
+    outer = np.empty_like(signed)
+    inner = np.empty_like(signed)
+    for i, obs in enumerate(observations):
+        p, q = rim[i], inside[i]
+        lo = obs.top_left + 1
+        hi = obs.top_left + np.array(obs.distance.shape[::-1]) - 2
+        valid[i] = ((p >= lo) & (p <= hi) & (q >= lo) & (q <= hi)).all(1)
+        outer[i] = obs.query(p)
+        inner[i] = obs.query(q)
+
+    # Repeated photographs from one bearing count as one witness. Include
+    # range to distinguish lenses with the same axis but different parallax.
+    eye = -np.einsum("nij,ni->nj", cameras[:, :3, :3], cameras[:, :3, 3]) - origin
+    radius = np.linalg.norm(eye, axis=1)
+    if (radius <= 0).any():
+        raise ValueError("A camera coincides with the trim origin")
+    pose = np.c_[eye / radius[:, None], np.log(radius / np.median(radius))]
+    weight = 1.0 / cKDTree(pose).query_ball_point(pose, 0.045, return_length=True)
+    # Ignore the antialiasing fringe. A masked or out-of-frame measurement
+    # supplies neither permission to cut nor an extrapolated distance.
+    clear = np.clip((np.minimum(outer, inner) - 1.0) / 2.0, 0.0, 1.0)
+    area = abs(signed) * valid
+    votes = area * weight[:, None]
+    # The distant return often lies well inside the foreground behind the
+    # visible sheet. Do not treat such an overlap as an observed second lip.
+    seen = np.where(signed >= 0, 1.0, np.clip(1 + outer * mm / (0.06 * span), 0, 1))
+    support = (votes * seen).sum(0)
+    spill = (votes * clear).sum(0) / np.maximum(support, 1e-8)
+    witnesses = (weight[:, None] * valid * (clear > 0.5)).sum(0)
+    pressure = np.where(witnesses >= 1.5, np.clip((spill - 0.125) / 0.375, 0, 1), 0)
+    basis = _spline(angle)
+    request = 0.045 * span * (basis.T @ pressure) / basis.sum(0)
+    # Bound the first-order loss of supported area separately in each
+    # camera. Multiply the allowed strip width by half the projected
+    # perimeter, in that camera's pixel units.
+    length = np.linalg.norm(tangent, axis=-1)
+    allowance = 0.5 * budget * span * (length * valid / mm).sum(1)
+    loss = (area * seen * (1.0 - clear)) @ basis
+    return _preserve(request, loss / np.maximum(allowance[:, None], 1e-8))
 
 
 def _observe(frame, xy, facing, span, mm):
@@ -206,8 +298,20 @@ def measure(
     span: float,
     limit: Callable[[np.ndarray], np.ndarray],
     views: TrainingViews,
+    *,
+    support_budget: float = 0.0,
 ) -> np.ndarray:
-    """Fit a signed vertex coordinate. Keep the nonpositive side of its zero."""
+    """Fit a signed vertex coordinate. Keep the nonpositive side of its zero.
+
+    Positive ``support_budget`` enables a second inward-only pass where
+    independent cameras see backing through the proposed rim. The budget
+    is the equivalent mean strip width as a fraction of ``span``, e.g.
+    0.01 for 1%. It bounds a first-order projected area estimate per
+    camera. Disagreeing orbits can still have visible silhouette errors.
+    Zero retains the original joint lip and silhouette fit.
+    """
+    if not np.isfinite(support_budget) or not 0 <= support_budget <= 1:
+        raise ValueError("Expected a support budget in [0, 1]")
     v = np.asarray(vertices, dtype=float)
     origin = np.asarray(origin, dtype=float)
     if (
@@ -333,7 +437,112 @@ def measure(
     smooth = initial + (1.0 - blend) * (design @ beta - initial) - pull * rear
     coeff = np.linalg.lstsq(_basis(t, 16), smooth, rcond=None)[0]
     phi, u, _ = _polar(v, origin)
-    return u - _basis(phi, 16) @ coeff
+    level = u - _basis(phi, 16) @ coeff
+    if support_budget == 0:
+        return level
+    nominal = _basis(t, 16) @ coeff
+    rim = _project(position(nominal), projection)
+    inside = _project(position(nominal - 0.02 * span), projection)
+    trim = _support(t, span, rim, inside, obs, w, origin, mm, support_budget)
+    # Local to the cut and its tangent rows. Leave distant landmarks
+    # unchanged, including the polar singularity near the axis of the rig.
+    band = np.clip(2.0 - abs(level) / (0.4 * span), 0.0, 1.0)
+    return level + band * (_spline(phi) @ trim)
+
+
+def _low_profiles(views):
+    # Include the steep cameras excluded from the lip fit. The face must be
+    # above the bust in the image and the camera on its front side.
+    ids, w, k = views.selected(include_poles=True)
+    x, y, z = w[:, 2, :3].T
+    low = (y < -0.4) & (z > abs(x)) & (w[:, 1, 1] > 0) & (abs(w[:, 0, 1]) < 0.2)
+    bearings = w[low, 2, :3]
+    counts = cKDTree(bearings).query_ball_point(bearings, 0.04, return_length=True)
+    if (1.0 / counts).sum() < 2.5 or np.linalg.norm(np.ptp(bearings, axis=0)) < 0.1:
+        raise ValueError("Short back requires distinct, upright low frontal views")
+    profiles = []
+    for i in ids[low]:
+        frame = views.frames[i]
+        h, width = frame.shape[:2]
+        corners = frame[-4:, : min(16, width // 8)].reshape(-1, 3)
+        background = np.median(corners, axis=0).astype("f4")
+        mask = abs(frame - background).sum(-1) > 29
+        bottom = np.where(mask.any(0), h - 1 - mask[::-1].argmax(0), -1)
+        profiles.append(median_filter(bottom, size=3, mode="nearest"))
+    return k[low] @ w[low, :3], np.stack(profiles), counts
+
+
+def _rim_points(vertices, faces, level):
+    # The extrema need not be at the midpoints of the intersected edges.
+    ids, ends = _segments(faces, level)
+    p, q = (ends @ vertices[faces[ids]]).transpose(1, 0, 2)
+    return np.vstack([p + t * (q - p) for t in (0, 0.25, 0.5, 0.75)])
+
+
+def _short_back(vertices, faces, prior, origin, span, views):
+    """Fit one oblique plane at bind time, preserving the front neckline.
+
+    This is a presentation choice. When sweeps disagree it can expose more
+    of the inward surface in a rear photograph. No camera enters posing.
+    """
+    projection, bottom, counts = _low_profiles(views)
+    height = views.frames.shape[1]
+
+    def pressure(edge):
+        theta, _, _ = _polar(edge, origin)
+        back = (edge[:, 2] - origin[2] > 0.46 * span) & (np.cos(theta) < -0.5)
+        if not back.any():
+            raise ValueError("Missing posterior bust edge")
+        u, v = _project(edge[back], projection).transpose(2, 0, 1)
+        if u.min() < 1 or u.max() >= bottom.shape[1] - 2:
+            raise ValueError("Posterior edge outside the calibrated image")
+        i = np.arange(len(bottom))[:, None]
+        j = u.astype(np.int64)
+        a, b = bottom[i, j], bottom[i, j + 1]
+        if np.minimum(a, b).min() < 1 or np.maximum(a, b).max() >= height - 1:
+            raise ValueError("Missing lower silhouette or cropped backing")
+        return (v - (a + (u - j) * (b - a))).max(axis=1)
+
+    rim = _rim_points(vertices, faces, prior)
+    if np.sum((pressure(rim) > 1) / counts) < 1.5:
+        return prior
+
+    # A fixed rise per unit of posterior depth gives the cut a consistent
+    # style. Only its distance is fitted. The lower bound leaves the near
+    # lip untouched even within the smooth join between the two cuts.
+    n = np.array([0.0, 1.0, 1.45])
+    n /= np.linalg.norm(n)
+    front = rim[:, 2] < origin[2] - 0.24 * span
+    if not front.any():
+        raise ValueError("Missing anterior bust edge")
+    blend = 0.06 * span
+    lo = float(np.max(rim[front] @ n)) + blend
+    hi = float(np.max(rim @ n)) + blend
+    height_field = vertices @ n
+
+    def cut(distance):
+        plane = metric_level(vertices, faces, height_field - distance)
+        joint = np.maximum(blend - abs(prior - plane), 0)
+        level = np.maximum(prior, plane) + joint**2 / (4 * blend)
+        # Keep distant chart coordinates exactly, including protected tissue.
+        fade = np.clip((plane + 0.35 * span) / (0.1 * span), 0.0, 1.0)
+        return prior + fade**2 * (3 - 2 * fade) * (level - prior)
+
+    def fits(candidate):
+        return np.max(pressure(_rim_points(vertices, faces, candidate))) <= -1
+
+    chosen = cut(lo)
+    if not fits(chosen):
+        raise ValueError("Cannot shorten the back without cutting the front")
+    # Keep the outermost tested plane leaving one pixel for antialiasing.
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        proposal = cut(mid)
+        if fits(proposal):
+            chosen, lo = proposal, mid
+        else:
+            hi = mid
+    return chosen
 
 
 @dataclass(frozen=True)
@@ -343,6 +552,8 @@ class Contour:
     views: TrainingViews
     head: Path
     atlas: Path
+    support_budget: float = 0.0
+    short_back: bool = False
 
     def attach(self, rig, surface, limit):
         from ..volumetric.base_rig import PART_NECK
@@ -351,9 +562,17 @@ class Contour:
         vertices, faces = rig.V_rest_np, rig.F_np
         origin = rig.J_rest_np[0]
         span = float(np.linalg.norm(rig.J_rest_np[2] - rig.J_rest_np[3]))
-        level = metric_level(
-            vertices, faces, measure(vertices, origin, span, limit, self.views)
+        coordinate = measure(
+            vertices,
+            origin,
+            span,
+            limit,
+            self.views,
+            support_budget=self.support_budget,
         )
+        level = metric_level(vertices, faces, coordinate)
+        if self.short_back:
+            level = _short_back(vertices, faces, level, origin, span, self.views)
         phi = (level[faces[surface["face"]]] * surface["bary"]).sum(axis=1)
         retain = phi < -8.0
         if not np.all(surface["part"][~retain] == PART_NECK):

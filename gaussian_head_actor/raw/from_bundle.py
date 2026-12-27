@@ -396,7 +396,10 @@ def from_bundle(
     envelope=False,
     contour_frames: np.ndarray | str | Path | None = None,
     socket_lining=False,
+    short_back=False,
 ):
+    if short_back and (not envelope or contour_frames is None):
+        raise ValueError("--short-back requires --envelope and --contour-frames")
     b = read_bundle(bundle)
     head, model, groups, out = [
         Path(path).resolve() for path in (head, model, groups, out)
@@ -425,7 +428,10 @@ def from_bundle(
     contour = None
     if contour_frames is not None:
         contour = Contour(
-            TrainingViews.from_bundle(b, contour_frames), head, Path(atlas)
+            TrainingViews.from_bundle(b, contour_frames),
+            head,
+            Path(atlas),
+            short_back=short_back,
         )
     field = bind(
         rig,
@@ -461,6 +467,8 @@ def from_bundle(
         "deforming": int(field["count"]),
         "materials": {str(i): int(n) for i, n in zip(names, counts, strict=True)},
     }
+    if short_back:
+        report["presentation"] = "short-back"
     if "socket_rows" in field:
         start, end = field["socket_rows"]
         report["posterior_lid_samples"] = int(end - start)

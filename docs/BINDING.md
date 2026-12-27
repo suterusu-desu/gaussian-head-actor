@@ -86,8 +86,45 @@ a gap between the lid and globe. Validate by tracing what is visible in the
 eye aperture at the extremes of gaze. An opaque layer behind the gap can
 make a check of total alpha look perfect.
 
-Both options change the layout. Start a new material solve and recompute
+These options change the layout. Start a new material solve and recompute
 visibility when the field changes.
+
+## Shorter presentation from below
+
+A turn and a tilt can disagree about where the bust ends. A point on bright
+skin in a rear photograph may fall on the empty backing in an upward view.
+If you prefer a shorter bust for low cameras, keep the measured actor and
+build a separate presentation.
+
+```sh
+gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --short-back --out short
+```
+
+`--short-back` needs the same raw stack, uniform background and training
+split as the measured trim. Include at least three distinct upright views
+from below the front, spanning several degrees, with a clear margin below
+the bust. The binder checks the projected posterior edge in these views.
+Where multiple cameras show excess, it intersects the existing cut with
+one slanted plane. The plane rises 1.45 units per unit of posterior depth.
+Its distance is fitted to leave a pixel of backing clearance at the sampled
+rear edge. A smooth join preserves the front lip. Missing measurements,
+an infeasible front constraint or a cut into protected tissue stop the bind.
+
+The fitted anatomy stays fixed. The shorter edge, surface samples and
+shadow caster all follow the same posed triangles. No camera selects a
+different cut at playback. A good low silhouette can hide a **loss of
+visible rear skin**. In the conflicting rear view, the near wall may be
+shorter and the opposite interior more visible even when the outer
+silhouette is unchanged. Compare the skin-to-interior transition as well
+as overall coverage in held rear, side and below-front views. Fit a fresh
+material to each binding.
+
+For a smaller adjustment within the measured surface, Python callers can
+pass `support_budget=0.01` to `raw.contour.Contour`. This separately enables
+a conservative correction from views that agree on empty backing. The
+budget limits the estimated supported area removed per camera to a strip
+averaging 1% of the eye spacing. This first-order estimate does not bound
+the number of pixels that can change visibility. Its default is zero.
 
 ## Exterior registration between neutral sessions
 

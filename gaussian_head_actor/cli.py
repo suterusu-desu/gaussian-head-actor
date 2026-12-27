@@ -146,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use raw calibrated RGB frames (uint8 .npy) for one continuous open bust cut with --envelope",
     )
     bind.add_argument(
+        "--short-back",
+        action="store_true",
+        help="Fit a shorter posterior presentation cut from below-front cameras with --envelope and --contour-frames",
+    )
+    bind.add_argument(
         "--socket-lining",
         action="store_true",
         help="Add registered posterior eyelid tissue for oblique eye coverage",
