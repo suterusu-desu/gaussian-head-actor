@@ -58,12 +58,84 @@ class Quadrature:
 
 
 @dataclass(frozen=True)
+class SkinTransfer:
+    """Secondary exchange on the adjoining dry skin only."""
+
+    sites: torch.Tensor
+    sheet: Quadrature
+    fraction: torch.Tensor
+
+    def apply(self, value):
+        local = self.sheet.exchange(value[self.sites], self.fraction)
+        return value.index_copy(0, self.sites, local)
+
+
+class SkinBand:
+    """Two rings on the skin side of the moving crease.
+
+    A crease can intersect the boundary between the lid and skin charts.
+    Find its neighbours by connectivity and mark a narrow interocular-
+    scaled band. No skin material can diffuse onto the lid, or vice versa.
+    """
+
+    @classmethod
+    def build(cls, surface, charts, span):
+        tri = surface.tri.long()
+        distance = surface.wet / span
+        dry = (charts == 1) & (distance > 0.074)
+        marked = charts.new_zeros(len(surface.rest), dtype=torch.bool)
+        marked[tri[(charts == 6) & (distance > 0.082)].flatten()] = True
+        skin = torch.where(dry)[0]
+        for _ in range(2):
+            ids = skin[marked[tri[skin]].any(1)]
+            marked[tri[ids].flatten()] = True
+        blend = _ramp(distance[ids], 0.08, 0.125) * (
+            1 - _ramp(distance[ids], 0.14, 0.178)
+        )
+        if not blend.any():
+            return None
+        return cls(surface, ids, blend)
+
+    def __init__(self, surface, ids, blend):
+        self.sites = ids
+        self.blend = blend
+        tri = surface.tri[ids].long()
+        b = surface.bary[ids].clamp_min(0)
+        if (b.sum(1) < 1e-6).any():
+            raise ValueError("Missing skin support along the crease")
+        self.bc = b / b.sum(1, True)
+        centers = surface.rig.J_rest[2:4]
+        xyz = (surface.rest[tri] * self.bc[..., None]).sum(1)
+        self.side = side = (xyz[:, None] - centers).square().sum(-1).argmin(1)
+        keys = torch.cat([side[:, None], tri], 1)
+        faces, self.index, self.count = torch.unique(
+            keys, dim=0, return_inverse=True, return_counts=True
+        )
+        self.faces = faces[:, 1:]
+        labels, nodes = torch.unique(
+            tri + len(surface.rest) * side[:, None], return_inverse=True
+        )
+        self.nodes = nodes.view_as(tri)
+        self.n_nodes = len(labels)
+
+    def pose(self, vertices, side, exposure):
+        # A single noisy release should not blur the whole boundary.
+        weight = exposure.new_zeros(2).index_add_(0, side, exposure)
+        count = weight.new_zeros(2).index_add_(0, side, torch.ones_like(exposure))
+        strength = _ramp(weight / count.clamp_min(1), 0.025, 0.38)
+        area = (_area(vertices, self.faces) / self.count)[self.index]
+        sheet = Quadrature(self.nodes, self.bc, area, self.n_nodes)
+        return SkinTransfer(self.sites, sheet, self.blend * strength[self.side])
+
+
+@dataclass(frozen=True)
 class Unfolding:
     sites: torch.Tensor
     pigment: torch.Tensor
     dilution: torch.Tensor
     sheet: Quadrature
     diffusion: torch.Tensor
+    skin: SkinTransfer | None = None
 
     def prepare(self, channels):
         i = self.sites
@@ -89,6 +161,8 @@ class Unfolding:
             terms[key] = v.index_copy(
                 0, i, self.sheet.exchange(energy, rate * self.diffusion)
             )
+            if self.skin is not None:
+                terms[key] = self.skin.apply(terms[key])
 
 
 def _estimate(position, pigment, support, side, wet):
@@ -122,7 +196,7 @@ class LidFold:
     """Cache donor neighbourhoods and topology once per immutable fitted material."""
 
     @torch.no_grad()
-    def __init__(self, surface, coating):
+    def __init__(self, surface, coating, *, strip=None):
         rest = surface.rest
         charts = coating.charts
         self.sites = i = torch.where((charts == 6) | (charts == 7))[0]
@@ -155,6 +229,21 @@ class LidFold:
         self.pigment = dye = coating.channels(i).albedo.detach().clone()
         support = (wet - h > 0.75) & (h > 2) & (h < 6.8)
         dye[u] = _estimate(pos[u], dye[u], support, side[u], wet)
+        self.strip = None
+        self.skin = None
+        if strip is not None:
+            from .dry_lid import checked, coordinates, interpolate
+
+            if strip.device != rest.device:
+                raise ValueError("Expected dry lid strip on the same device")
+            self.strip = checked(strip).detach().clone()
+            group, x, span = coordinates(surface, self)
+            measured = interpolate(self.strip, group, x)
+            self.skin = SkinBand.build(surface, charts, span)
+            relative = wet / span
+            dry = _ramp(relative, 0.018, 0.06)
+            self.dorsal = _ramp(relative, 0.02, 0.067)
+            dye[u] = torch.lerp(dye[u], measured, 0.88 * dry[:, None])
 
     def mass(self, areas, n):
         support = areas[self.uppers]
@@ -190,6 +279,22 @@ class LidFold:
         strength[u] = (1 - (1 - signal[u]) * (1 - mixed).square()).clamp(0, 1)
         # Winking must leave the opposite lid untouched, including diffusion.
         active = strength.new_zeros(2).scatter_reduce_(0, self.side, strength, "amax")
-        return Unfolding(
-            self.sites, self.pigment, strength, sheet, self.band * active[self.side]
-        )
+        diffusion = self.band * active[self.side]
+        if self.strip is not None:
+            # Transport the release through adjacent triangles of this lid.
+            near = sheet.project(strength[:, None], 1.0)
+            far = sheet.project(near, 1.0)
+            reach = torch.maximum(near[u, 0], far[u, 0])
+            free = 1.0 - (0.92 * reach * self.dorsal).clamp(0, 1)
+            strength[u] = 1 - (1 - strength[u]) * free.pow(1.8)
+            # Chart boundaries can contain alternating bright and dark
+            # pigments that were indistinguishable while the eye was open.
+            influence = strength[:, None]
+            for _ in range(4):
+                influence = sheet.project(influence, 1.0)
+            rate = (3.0 * influence[u, 0]).clamp(0, 1)
+            diffusion[u] = torch.maximum(diffusion[u], rate)
+        extra = None
+        if self.skin is not None:
+            extra = self.skin.pose(vertices, self.side[u], strength[u])
+        return Unfolding(self.sites, self.pigment, strength, sheet, diffusion, extra)

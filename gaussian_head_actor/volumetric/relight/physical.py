@@ -56,11 +56,11 @@ class LitActor:
         self.boundary = WetBoundary.bind(surface)
         self.eyes = eyes if eyes is not None else self.layer.seed
 
-    def enable_lid_fold(self):
+    def enable_lid_fold(self, *, strip=None):
         """Bind the measured dry-fold prior after all neutral material edits."""
         from .lid_fold import LidFold
 
-        self.lid_fold = LidFold(self.surface, self.material)
+        self.lid_fold = LidFold(self.surface, self.material, strip=strip)
 
     def pose(self, **kwargs):
         return LitFrame(self, self.material.finish(self.surface.pose(**kwargs)))

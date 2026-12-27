@@ -343,3 +343,36 @@ Inspect neutral, intermediate and peak closure in frontal and oblique
 views, then wink independently under two opposing lights. Excess diffusion
 can soften a valid crease. Keep the original file for comparison.
 The GLB and PLY neutral previews do not carry this runtime transport.
+
+### Measuring the exposed upper lid
+
+When the nearby pigment estimate still carries a dark open-eye crease,
+try the other estimator on the same finished material. It can also replace
+the local estimate in a `lid-area/1` archive.
+
+```sh
+gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-fold --out measured.npz
+```
+
+The estimator projects the fitted diffuse material into the training
+cameras. It uses the same optical footprint for reflectance and coverage.
+Only rays supported by the outer dry tissue of one upper lid contribute.
+A robust curve along each lid estimates the underlying colour in the
+fold. Posed area change exposes the estimate and redistributes the
+reflected energy on that sheet. The same release drives a separate
+energy-conserving exchange on the skin immediately above the crease.
+No colour or energy crosses the chart boundary. The wet seam, other lid and ocular
+interface retain their own materials. Neutral pigment and all opacity
+and positions are unchanged.
+
+The archive records `lid-dorsal/1`, a pair of RGB curves in linear
+reflectance, and the numbers of contributing views and rays. The loader
+rejects missing, malformed or out-of-range curves. Detail, optical and
+camera extinction refits remeasure an installed estimate. Fit directional
+fibre profiles last.
+
+An open-eye capture does not observe the full closed lid. This estimates
+the colour of that surface. The estimate is least certain near the crease.
+It cannot recover a missing eyelash or an individual mark hidden at rest.
+Check each side in a slow wink, a rapid blink and grazing illumination.
+Lack of independent views of either eye stops calibration.

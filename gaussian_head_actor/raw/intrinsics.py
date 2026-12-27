@@ -96,6 +96,16 @@ def _resume(bundle, actor, material, targets, originals, out):
     return result, photos, report
 
 
+def _refresh_fold(result, photos, report, *, measure=False):
+    """Recompute an active estimate whenever fitted pigments or coverage change."""
+    installed = getattr(getattr(result, "lid_fold", None), "strip", None)
+    if measure or installed is not None:
+        from ..volumetric.relight.dry_lid import calibrate
+
+        strip, report["dry_lid"] = calibrate(result, photos)
+        result.enable_lid_fold(strip=strip)
+
+
 def finish_neutral(
     bundle,
     actor,
@@ -105,11 +115,14 @@ def finish_neutral(
     originals,
     out,
     lid_fold=False,
+    measure_fold=False,
     isolate_fibers=False,
 ):
     """Make a new archive using the existing train split and unchanged binding."""
-    if not (lid_fold or isolate_fibers):
-        raise ValueError("Choose --lid-fold or --isolate-fibers")
+    if not (lid_fold or isolate_fibers or measure_fold):
+        raise ValueError("Choose --lid-fold, --measure-fold or --isolate-fibers")
+    if lid_fold and measure_fold:
+        raise ValueError("Choose one upper lid estimate")
     result, photos, report = _resume(bundle, actor, material, targets, originals, out)
     if result.studio.takes != len(photos.names):
         raise ValueError("Expected the original training take count")
@@ -121,7 +134,9 @@ def finish_neutral(
         if "fiber_isolation" in report:
             raise ValueError("Fibre isolation already applied")
         report["fiber_isolation"] = isolate(result, photos)
-    if lid_fold:
+    if measure_fold:
+        _refresh_fold(result, photos, report, measure=True)
+    elif lid_fold:
         result.enable_lid_fold()
     return save_fit(out, result, metadata=report)
 
@@ -170,6 +185,7 @@ def fit_neutral_detail(
             **({"moving_light": fit.meter.report} if olat is not None else {}),
         }
     )
+    _refresh_fold(result, photos, report)
     return save_fit(out, result, metadata=report)
 
 
@@ -202,6 +218,7 @@ def fit_neutral_optics(
         sclera_views=sclera_views,
     )
     report["optics"] = {**prior, **updated}
+    _refresh_fold(result, photos, report)
     return save_fit(out, result, metadata=report)
 
 

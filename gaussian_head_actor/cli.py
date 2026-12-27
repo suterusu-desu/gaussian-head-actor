@@ -93,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     finish.add_argument(
+        "--measure-fold", action="store_true",
+        help="Estimate the dry upper lids from visible tissue in registered training cameras",
+    )
+    finish.add_argument(
         "--isolate-fibers", action="store_true",
         help="Limit tissue contamination of dark fibres near ears and neck on paired training views",
     )

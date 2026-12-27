@@ -13,6 +13,7 @@ from ..volumetric.relight.archive import load_fit, save_fit
 from ..volumetric.relight.extinction import calibrate
 from ..volumetric.relight.photographs import Photographs
 from ..volumetric.relight.surface import BoundSurface
+from .intrinsics import _refresh_fold
 
 
 def fit_neutral_extinction(bundle, actor, material, *, targets, originals, out):
@@ -37,4 +38,5 @@ def fit_neutral_extinction(bundle, actor, material, *, targets, originals, out):
         "eligible": len(result.extinction.coefficients),
         "active": len(result.extinction.index),
     }
+    _refresh_fold(result, photos, report)
     return save_fit(out, result, metadata=report)

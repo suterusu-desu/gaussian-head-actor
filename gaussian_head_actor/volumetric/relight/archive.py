@@ -43,7 +43,9 @@ def _header(archive, identity):
             raise ValueError("Expected a neutral lighting archive")
         if header.get("binding") != identity:
             raise ValueError("Material belongs to another binding")
-        if "fold" in header and header["fold"] != "lid-area/1":
+        if (header.get("fold") == "lid-dorsal/1") != ("lid_strip" in archive):
+            raise ValueError("Missing or unexpected dry lid strip")
+        if "fold" in header and header["fold"] not in ("lid-area/1", "lid-dorsal/1"):
             raise ValueError("Unsupported lid fold transport")
         count = header["studio"]
         for k, lo, hi in [
@@ -108,8 +110,10 @@ def save_fit(path, actor, *, metadata=None):
     if getattr(actor.material, "site_moment", None) is not None:
         actor.material.check_detail()
         header["detail"] = "rest-moment/1"
-    if getattr(actor, "lid_fold", None) is not None:
-        header["fold"] = "lid-area/1"
+    fold = getattr(actor, "lid_fold", None)
+    strip = getattr(fold, "strip", None)
+    if fold is not None:
+        header["fold"] = "lid-area/1" if strip is None else "lid-dorsal/1"
     extinction = getattr(actor, "extinction", None)
     if extinction is not None:
         if extinction.binding != actor.surface.binding_id:
@@ -118,6 +122,10 @@ def save_fit(path, actor, *, metadata=None):
     arrays = {"manifest": np.asarray(json.dumps(header, allow_nan=False))}
     if extinction is not None:
         arrays["camera_extinction"] = extinction.coefficients.cpu().numpy()
+    if strip is not None:
+        from .dry_lid import checked
+
+        arrays["lid_strip"] = checked(strip).detach().cpu().numpy()
     _header(arrays, actor.surface.binding_id)
     arrays.update(_arrays(actor.material, "surface_"))
     arrays.update(_arrays(l, "light_"))
@@ -167,7 +175,15 @@ def load_fit(path, surface):
             raise ValueError("Invalid light configuration")
         eyes = OpticalMaterial.from_arrays(archive, device=surface.device)
         actor = LitActor(surface, m, l, eyes)
-        if "fold" in header:
+        if "lid_strip" in archive:
+            from .dry_lid import SHAPE, checked
+
+            values = archive["lid_strip"]
+            if values.shape != SHAPE or values.dtype != np.float32:
+                raise ValueError("Invalid dry lid strip encoding")
+            strip = checked(torch.as_tensor(values, device=surface.device))
+            actor.enable_lid_fold(strip=strip)
+        elif "fold" in header:
             actor.enable_lid_fold()
         if "extinction" in header or "camera_extinction" in archive:
             from .extinction import CameraExtinction
