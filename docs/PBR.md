@@ -359,7 +359,10 @@ cameras. It uses the same optical footprint for reflectance and coverage.
 Only rays supported by the outer dry tissue of one upper lid contribute.
 A robust curve along each lid estimates the underlying colour in the
 fold. Posed area change exposes the estimate and redistributes the
-reflected energy on that sheet. The same release drives a separate
+reflected energy on that sheet. Narrowing of each pair of eye rims limits
+the release independently. With an unchanged or wider opening, a brow
+raise or a single stretched triangle cannot bleach the fold. The rest
+mesh must have two open eye rims. The same release drives a separate
 energy-conserving exchange on the skin immediately above the crease.
 No colour or energy crosses the chart boundary. The wet seam, other lid and ocular
 interface retain their own materials. Neutral pigment and all opacity

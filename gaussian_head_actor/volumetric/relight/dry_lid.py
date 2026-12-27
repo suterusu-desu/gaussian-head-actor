@@ -44,6 +44,59 @@ def coordinates(surface, fold):
     return side, x, span
 
 
+class Opening:
+    """Bound release by the observed narrowing of each aperture.
+
+    Area alone can approach full exposure on a nearly degenerate triangle
+    during brow motion. Average the upper and lower chords separately.
+    The rims follow the carrier in 3D, independent of camera, controls and
+    gaze. Their order in a rig need not match that of the eye joints.
+    """
+
+    def __init__(self, surface, span):
+        rest = surface.rest
+        centers = surface.rig.J_rest[2:4]
+        pairs = {}
+        for upper, lower in surface.rig.eye_rims:
+            pair = []
+            sides = []
+            for points in (upper, lower):
+                indices = torch.as_tensor(points, device=rest.device)
+                if (
+                    indices.ndim != 1
+                    or not len(indices)
+                    or indices.dtype not in (torch.int32, torch.int64)
+                    or (indices < 0).any()
+                    or (indices >= len(rest)).any()
+                ):
+                    raise ValueError("Invalid eye rim indices")
+                ids = indices.long().clone()
+                center = rest[ids].mean(0)
+                sides.append(int((centers - center).norm(dim=1).argmin()))
+                pair.append(ids)
+            if sides[0] != sides[1] or sides[0] in pairs:
+                raise ValueError("Expected separate eye rims on each side")
+            pairs[sides[0]] = tuple(pair)
+        if len(pairs) != 2:
+            raise ValueError("Need two eye rim pairs")
+        self.rims = (pairs[0], pairs[1])
+        self.reference = self.distance(rest)
+        if not self.reference.isfinite().all() or (self.reference < 0.003 * span).any():
+            raise ValueError("Need open reference eye rims")
+
+    def distance(self, vertices):
+        return torch.stack(
+            [torch.dist(vertices[u].mean(0), vertices[v].mean(0)) for u, v in self.rims]
+        )
+
+    def release(self, vertices):
+        # Even at full contact the centres of the two curved rims can
+        # remain separated in depth. Saturate after two thirds of travel.
+        change = 1.0 - self.distance(vertices) / self.reference
+        x = ((change - 0.003) / 0.67).clamp(0, 1)
+        return 1.0 - (1.0 - x).square()
+
+
 def interpolate(strip, side, x):
     t = ((x + EXTENT) * ((SHAPE[1] - 1) / (2 * EXTENT))).clamp(0, SHAPE[1] - 1)
     lower = t.floor().long()

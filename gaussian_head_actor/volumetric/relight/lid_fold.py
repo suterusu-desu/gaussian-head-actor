@@ -10,7 +10,7 @@ the opacity, visibility, contact, silhouette or binding of any sample.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 
@@ -232,12 +232,13 @@ class LidFold:
         self.strip = None
         self.skin = None
         if strip is not None:
-            from .dry_lid import checked, coordinates, interpolate
+            from .dry_lid import Opening, checked, coordinates, interpolate
 
             if strip.device != rest.device:
                 raise ValueError("Expected dry lid strip on the same device")
             self.strip = checked(strip).detach().clone()
             group, x, span = coordinates(surface, self)
+            self.opening = Opening(surface, span)
             measured = interpolate(self.strip, group, x)
             self.skin = SkinBand.build(surface, charts, span)
             relative = wet / span
@@ -297,4 +298,10 @@ class LidFold:
         extra = None
         if self.skin is not None:
             extra = self.skin.pose(vertices, self.side[u], strength[u])
+        if self.strip is not None:
+            gain = self.opening.release(vertices)
+            strength = strength * gain[self.side]
+            diffusion = diffusion * gain[self.side]
+            if extra is not None:
+                extra = replace(extra, fraction=extra.fraction * gain[self.skin.side])
         return Unfolding(self.sites, self.pigment, strength, sheet, diffusion, extra)

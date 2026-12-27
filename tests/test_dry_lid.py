@@ -85,7 +85,9 @@ def fixture():
         tri=tri,
         rest=rest,
         bary=torch.full((n, 3), 1 / 3),
-        rig=NS(J_rest=torch.cat((centers, centers))),
+        rig=NS(
+            J_rest=torch.cat((centers, centers)), eye_rims=[([5], [11]), ([2], [8])]
+        ),
         wet=wet,
         crest=torch.full((n,), 3.0),
     )
@@ -335,3 +337,49 @@ def test_calibration_only_in_support_and_only_training_rows(monkeypatch):
     actor.fiber_profiles = object()
     with pytest.raises(ValueError, match="before"):
         dry_lid.calibrate(actor, photos)
+
+
+def test_brow_stretch_requires_closure_and_early_release_is_bounded():
+    s, c, strip = fixture()
+    f = LidFold(s, c, strip=strip)
+    # Substantial increase in area, but the same distance between rims.
+    stretched = s.rest.clone()
+    stretched[1, 0] += 4
+    assert LidFold(s, c).pose(stretched).diffusion.any()
+    for dy in (0.0, -0.1, 0.01):
+        v = stretched.clone()
+        v[2, 1] += dy
+        changed = f.pose(v)
+        assert not changed.dilution.any() and not changed.diffusion.any()
+    previous = 0.0
+    for dy in (0.04, 0.12, 0.24, 1.5, 2.6, 3.0):
+        v = stretched.clone()
+        v[2, 1] += dy
+        gain = f.opening.release(v)
+        assert previous < gain[0] <= 1.0 and gain[1] == 0
+        previous = gain[0]
+        if dy <= 0.24:
+            assert f.pose(v).dilution.max() < 0.18
+        rot = torch.tensor([[0.0, -1, 0], [1.0, 0, 0], [0.0, 0, 1]])
+        torch.testing.assert_close(f.opening.release(v @ rot + 3.5), gain)
+    assert gain[0] == 1
+
+
+@pytest.mark.parametrize(
+    "pairs",
+    [
+        [],
+        [([2], [8]), ([2], [8])],
+        [([2], [8]), ([5], [8])],
+        [([2], [8]), ([5], [5])],
+        [([2], [8]), ([], [11])],
+        [([2], [8]), ([-1], [11])],
+        [([2], [8]), ([5], [12])],
+    ],
+)
+def test_invalid_aperture(pairs):
+    s, c, strip = fixture()
+    s.rig.eye_rims = pairs
+    with pytest.raises(ValueError, match="rim"):
+        LidFold(s, c, strip=strip)
+    assert LidFold(s, c).strip is None
