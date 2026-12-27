@@ -2,33 +2,30 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import sys as _sys
 import types as _types
+from concurrent.futures import ThreadPoolExecutor
 
+import gaussian_capture.freespace as _gc_freespace
 import numpy as np
+from gaussian_capture.freespace import _mesh_frames, _unit, snap_to_triangles
 from scipy.sparse import coo_matrix, diags
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-import gaussian_capture.freespace as _gc_freespace
-from gaussian_capture.freespace import (
-    FeatureLoss as FeatureLoss,
-    PLAIN as PLAIN,
-    PhotographicBacking as PhotographicBacking,
-    Refinement as Refinement,
-    ViewGate as ViewGate,
-    _draw_freespace as _draw_freespace,
-    _mesh_frames,
-    _unit,
-    ensure_gsplat as ensure_gsplat,
-    make_optimizer as make_optimizer,
-    random_backdrop as random_backdrop,
-    snap_to_triangles,
-    train_freespace_3dgs as train_freespace_3dgs,
-    upgrade_freespace_sh3 as upgrade_freespace_sh3,
-    usable_points as usable_points,
-)
+# Preserve the training API on both module paths.
+FeatureLoss = _gc_freespace.FeatureLoss
+PLAIN = _gc_freespace.PLAIN
+PhotographicBacking = _gc_freespace.PhotographicBacking
+Refinement = _gc_freespace.Refinement
+ViewGate = _gc_freespace.ViewGate
+_draw_freespace = _gc_freespace._draw_freespace
+ensure_gsplat = _gc_freespace.ensure_gsplat
+make_optimizer = _gc_freespace.make_optimizer
+random_backdrop = _gc_freespace.random_backdrop
+train_freespace_3dgs = _gc_freespace.train_freespace_3dgs
+upgrade_freespace_sh3 = _gc_freespace.upgrade_freespace_sh3
+usable_points = _gc_freespace.usable_points
 
 
 def attach_to_gnm_mesh(
@@ -74,15 +71,15 @@ def attach_to_gnm_mesh(
     weight = same * np.exp(-0.5 * (d**2 - d[:, :1] ** 2) / 3.6**2)
     weight = (weight / weight.sum(1, keepdims=True)).astype(np.float32)
     assert np.isfinite(local).all() and error.max() < 0.001 and (bary > -0.0001).all()
-    return dict(
-        ids=np.arange(N, dtype=np.int32),
-        face=face,
-        bary=bary.astype(np.float32),
-        local=local.astype(np.float32),
-        weight=weight,
-        distance=d[:, 0].astype(np.float32),
-        eye=eye[:, 0],
-    )
+    return {
+        "ids": np.arange(N, dtype=np.int32),
+        "face": face,
+        "bary": bary.astype(np.float32),
+        "local": local.astype(np.float32),
+        "weight": weight,
+        "distance": d[:, 0].astype(np.float32),
+        "eye": eye[:, 0],
+    }
 
 
 def skin_volume_mask(x: np.ndarray) -> np.ndarray:

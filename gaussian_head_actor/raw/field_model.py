@@ -1,17 +1,33 @@
 """Trainable surface chart for a volumetric parent. Full hair covariance is kept in field.npz."""
 from __future__ import annotations
+
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F_nn
 from scipy.spatial import cKDTree
-
 from scipy.spatial.transform import Rotation
+from torch import nn
+
 from ..volumetric.base_rig import (
-    OfficialGNMRig, quat_to_rotmat,rotmat_to_quat,polar_decompose_3x3, BaseAvatarState, rodrigues, so3_log,
-    PART_SKIN, PART_HAIR, PART_LID_UPPER, PART_LID_LOWER,
-    PART_LIP_UPPER, PART_LIP_LOWER, PART_EYE_INNER, PART_CORNEA,
-    PART_TEETH_UPPER, PART_TEETH_LOWER, PART_EAR, PART_NECK
+    PART_CORNEA,
+    PART_EAR,
+    PART_EYE_INNER,
+    PART_HAIR,
+    PART_LID_LOWER,
+    PART_LID_UPPER,
+    PART_LIP_LOWER,
+    PART_LIP_UPPER,
+    PART_NECK,
+    PART_SKIN,
+    PART_TEETH_LOWER,
+    PART_TEETH_UPPER,
+    BaseAvatarState,
+    OfficialGNMRig,
+    polar_decompose_3x3,
+    quat_to_rotmat,
+    rodrigues,
+    rotmat_to_quat,
+    so3_log,
 )
 
 BG_RGB = np.array([38.0, 41.0, 46.0], dtype=np.float32) / 255.0
@@ -90,7 +106,7 @@ def deform_2d_surfels_exact(J_b: torch.Tensor, p_local_world: torch.Tensor, T_de
       and exact tangential compression strain eps_comp for analytical wrinkle shading.
     """
     means = T_def + torch.einsum('nij,nj->ni', J_b, p_local_world)
-    t_u_c, t_v_c, n_c = R_c_splat.unbind(-1)
+    t_u_c, t_v_c, _n_c = R_c_splat.unbind(-1)
     a = torch.einsum('nij,nj->ni', J_b, t_u_c * s_uv[:, 0:1])
     b = torch.einsum('nij,nj->ni', J_b, t_v_c * s_uv[:, 1:2])
 
@@ -626,7 +642,7 @@ class SurfHeadAvatar(nn.Module):
         feat = torch.cat([colors, m_surf], dim=-1)         # (N, 4)
 
         from gsplat.rendering import rasterization_2dgs
-        renders, alphas, render_normals, surf_normals, render_distort, render_median, meta = rasterization_2dgs(
+        renders, alphas, render_normals, surf_normals, render_distort, _render_median, meta = rasterization_2dgs(
             means, quats, scales, opacities, feat[None],
             W[None], K[None], res, res,
             packed=False, eps2d=0.15, near_plane=1.0, far_plane=5000.0,

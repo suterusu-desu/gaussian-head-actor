@@ -25,11 +25,13 @@ from typing import Any
 
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
-from .manifest import discover_gnm_model as discover_gnm_model
+from . import manifest as _manifest
 from .manifest import discover_gnm_vertex_groups_dir
+
+discover_gnm_model = _manifest.discover_gnm_model
 
 # Official Apache-2.0 google/GNM v4 eyeball anatomical markers (eyeball_collision.py).
 SCLERA_SIDE_INDICES: dict[str, tuple[int, int]] = {
@@ -1087,7 +1089,7 @@ class GNMRig(nn.Module):
         to_capture_mm: bool = True,
         device: str | torch.device = "cpu",
         **kwargs: Any,
-    ) -> "GNMRig":
+    ) -> GNMRig:
         """Load an official Apache-2.0 google/GNM v4 head model + optional fitted subject basis.
 
         Official GNM v4 `gnm_head.npz` stores vertices in meters with `+X` left, `+Y` up,

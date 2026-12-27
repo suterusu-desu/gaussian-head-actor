@@ -1,18 +1,24 @@
 """Unconstrained 3D Gaussian reconstruction in the calibrated neutral cameras."""
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 import numpy as np
+from gaussian_capture import growth as _growth
 from gaussian_capture.growth import GROWTH, grow_cloud
-from gaussian_capture.growth import _grow as _grow
 
 from ..volumetric.raster import ensure_gsplat
 from ..volumetric.train.data import DEFAULT_NEUTRAL_CHECK
-from ..volumetric.train.freespace import train_freespace_3dgs, upgrade_freespace_sh3, usable_points
+from ..volumetric.train.freespace import (
+    train_freespace_3dgs,
+    upgrade_freespace_sh3,
+    usable_points,
+)
 from ..volumetric.train.losses import PLAIN
 from .carve import carve, matte_coverage, seed
+
+_grow = _growth._grow
 
 BG = np.array([38, 41, 46], np.float32) / 255.0
 SLACK = 3.0  # mm a splat may lie outside the visual hull. Loose strands wander this far between frames

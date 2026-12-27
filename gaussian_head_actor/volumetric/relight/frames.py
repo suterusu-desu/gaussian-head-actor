@@ -10,7 +10,6 @@ from scipy.spatial import cKDTree
 from ..base_rig import (
     PART_CORNEA,
     PART_EAR,
-    PART_NECK,
     PART_EYE_INNER,
     PART_HAIR,
     PART_LID_LOWER,
@@ -18,6 +17,7 @@ from ..base_rig import (
     PART_LIP_LOWER,
     PART_LIP_UPPER,
     PART_MOUTH_SOCK,
+    PART_NECK,
     PART_SKIN,
     PART_TEETH_LOWER,
     PART_TEETH_UPPER,

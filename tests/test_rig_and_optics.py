@@ -37,9 +37,9 @@ from gaussian_head_actor.optics import (
     trace_corneal_bundle,
 )
 from gaussian_head_actor.rig import (
-    GNMRig,
     STICKY_LOWER_LIP_GRID,
     STICKY_UPPER_LIP_GRID,
+    GNMRig,
     blend_polar_frames,
     bounded_stretch,
     cranial_support_weight,
@@ -270,6 +270,7 @@ def test_corneal_snell_refraction_fd_jacobians_and_corneal_lens() -> None:
     view = torch.nn.functional.normalize(torch.tensor([[0.35, -0.15, -0.92]], dtype=torch.float64), dim=-1)
     dist = torch.tensor([[320.0]], dtype=torch.float64)
     virt, J_fwd, surf_n, slope, miss = trace_corneal_bundle(mat, view, dist, R, eta, depth_mix=0.46)
+    assert torch.isfinite(virt).all()
     assert float(miss.item()) < 1e-6
     assert float(slope.item()) > 0.5
 
@@ -458,6 +459,9 @@ def test_real_official_google_gnm_v4_rig_integration() -> None:
     assert V.shape == (17821, 3) and torch.isfinite(V).all()
     assert J.shape == (35324, 3, 3) and torch.isfinite(J).all()
     assert U.shape == (35324, 3, 3) and torch.isfinite(U).all()
+    assert T_c.shape == (35324, 3) and torch.isfinite(T_c).all()
+    assert torch.isfinite(minor).all() and torch.isfinite(major).all()
+    assert (minor <= major).all()
     assert torch.isfinite(rig.sticky_lips_loss(V))
     assert torch.isfinite(rig.eyeball_collision_loss(V))
 
@@ -469,8 +473,13 @@ def test_real_official_google_gnm_v4_rig_integration() -> None:
 
 def test_gnm_discovery_and_bundled_vertex_groups(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import json
+
     from gaussian_head_actor.dataset import load_rig_from_capture_or_gnm
-    from gaussian_head_actor.manifest import discover_gnm_model, discover_gnm_vertex_groups_dir, doctor
+    from gaussian_head_actor.manifest import (
+        discover_gnm_model,
+        discover_gnm_vertex_groups_dir,
+        doctor,
+    )
 
     fake_model = tmp_path / "gnm_head.npz"
     fake_model.write_bytes(b"placeholder")
