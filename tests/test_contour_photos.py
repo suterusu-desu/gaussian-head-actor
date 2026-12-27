@@ -241,3 +241,88 @@ def test_short_back_is_explicit_and_requires_measured_contour(monkeypatch):
     args.extend(["--envelope", "--contour-frames", "raw.npy"])
     assert cli.execute(parser.parse_args(args))["short_back"] is False
     assert cli.execute(parser.parse_args([*args, "--short-back"]))["short_back"] is True
+
+
+def test_rigid_carriers_follow_the_same_cut_as_the_measured_surface():
+    from gaussian_head_actor.raw.from_bundle import _anchored_above_cut
+
+    # The triangle spans the edge. Where a measured fibre ends does not
+    # decide whether its point of attachment still exists.
+    triangles = np.tile([0, 1, 2], (4, 1))
+    bary = np.array([[1, 0, 0], [0.5, 0.5, 0], [0, 1, 0], [0, 0.25, 0.75]])
+    level = np.array([-1.0, 1.0, -1.0])
+    np.testing.assert_array_equal(
+        _anchored_above_cut(level, triangles, bary), [True, False, False, True]
+    )
+
+
+def _angled_tube():
+    # Append level training views of the same short-backed tube, with
+    # photographic support terminating early on the two shoulders.
+    v, f, prior, views = _tube()
+    w = _cameras(np.arange(12) * (np.pi / 6), 0.0)
+    ring = v[-48:].copy()
+    ring[:, 1] = -8 * np.maximum(0, ring[:, 2] / 24) - 6 * (ring[:, 0] / 24) ** 2
+    top = ring.copy()
+    top[:, 1] = -60
+    pts = np.vstack((ring, top))
+    photos = []
+    for camera in w:
+        p = pts @ camera[:3, :3].T + camera[:3, 3]
+        xy = p @ views.K[0, :2].T / p[:, 2:]
+        im = Image.new("RGB", (200, 184), (210, 210, 210))
+        for i in range(48):
+            j = (i + 1) % 48
+            polygon = [tuple(z) for z in xy[[i, j, j + 48, i + 48]]]
+            ImageDraw.Draw(im).polygon(polygon, fill=(185, 141, 105))
+        photos.append(np.asarray(im))
+    vw = np.concatenate([w, views.W])
+    return (
+        v,
+        f,
+        prior,
+        contour.TrainingViews(
+            np.concatenate([np.array(photos), views.frames]),
+            vw,
+            np.repeat(views.K[:1], len(vw), axis=0),
+            np.arange(len(vw) - 1),
+        ),
+    )
+
+
+def test_balanced_cut_corrects_only_supported_arcs_and_respects_splits():
+    v, f, prior, views = _angled_tube()
+    args = v, f, prior, np.zeros(3), 40.0, views
+    original = v.copy()
+    short = contour._short_back(*args)
+    fitted = contour._short_back(*args, balance=True)
+    side = (np.abs(v[:, 0]) > 20) & (v[:, 1] > -4)
+    assert (fitted - short)[side].max() > 0.5
+    np.testing.assert_allclose(
+        fitted[v[:, 2] < -23.9], short[v[:, 2] < -23.9], atol=1e-9
+    )
+    assert np.min(fitted - prior) >= 0
+    np.testing.assert_array_equal(v, original)
+    views.frames[-1] = 165
+    views.W[-1] = views.K[-1] = np.nan
+    np.testing.assert_allclose(contour._short_back(*args, balance=True), fitted)
+    # Repeated photographs from one azimuth on their own cannot define the sides.
+    v, f, prior, views = _tube()
+    with pytest.raises(ValueError, match="distinct views"):
+        contour._short_back(v, f, prior, np.zeros(3), 40.0, views, balance=True)
+
+
+def test_balancing_requires_short_back():
+    from gaussian_head_actor.raw.from_bundle import from_bundle
+
+    with pytest.raises(ValueError, match="--balance-cut requires --short-back"):
+        from_bundle(
+            None,
+            None,
+            out=None,
+            model=None,
+            groups=None,
+            atlas=None,
+            observed=None,
+            balance_cut=True,
+        )

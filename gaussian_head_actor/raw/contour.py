@@ -479,7 +479,7 @@ def _rim_points(vertices, faces, level):
     return np.vstack([p + t * (q - p) for t in (0, 0.25, 0.5, 0.75)])
 
 
-def _short_back(vertices, faces, prior, origin, span, views):
+def _short_back(vertices, faces, prior, origin, span, views, *, balance=False):
     """Fit one oblique plane at bind time, preserving the front neckline.
 
     This is a presentation choice. When sweeps disagree it can expose more
@@ -542,6 +542,10 @@ def _short_back(vertices, faces, prior, origin, span, views):
             chosen, lo = proposal, mid
         else:
             hi = mid
+    if balance:
+        from .cut_support import balanced
+
+        chosen = balanced(vertices, faces, chosen, prior, origin, span, views, fits)
     return chosen
 
 
@@ -554,6 +558,7 @@ class Contour:
     atlas: Path
     support_budget: float = 0.0
     short_back: bool = False
+    balance_cut: bool = False
 
     def attach(self, rig, surface, limit):
         from ..volumetric.base_rig import PART_NECK
@@ -571,8 +576,12 @@ class Contour:
             support_budget=self.support_budget,
         )
         level = metric_level(vertices, faces, coordinate)
+        if self.balance_cut and not self.short_back:
+            raise ValueError("A balanced cut requires a short back")
         if self.short_back:
-            level = _short_back(vertices, faces, level, origin, span, self.views)
+            level = _short_back(
+                vertices, faces, level, origin, span, self.views, balance=self.balance_cut
+            )
         phi = (level[faces[surface["face"]]] * surface["bary"]).sum(axis=1)
         retain = phi < -8.0
         if not np.all(surface["part"][~retain] == PART_NECK):

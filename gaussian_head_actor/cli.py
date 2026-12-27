@@ -167,6 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fit a shorter posterior presentation cut from below-front cameras with --envelope and --contour-frames",
     )
     bind.add_argument(
+        "--balance-cut", action="store_true",
+        help="Fit side edges to the training silhouettes after --short-back",
+    )
+    bind.add_argument(
         "--socket-lining",
         action="store_true",
         help="Add registered posterior eyelid tissue for oblique eye coverage",
@@ -174,6 +178,10 @@ def build_parser() -> argparse.ArgumentParser:
     bind.add_argument(
         "--surface-ears", action="store_true",
         help="Remove duplicate free tissue over the registered ear envelope",
+    )
+    bind.add_argument(
+        "--ear-density", type=float,
+        help="Independent samples per square millimetre on the registered pinna (requires --envelope)",
     )
     bind.add_argument("--workers", type=int, default=4)
     bind.add_argument("--seed", type=int, default=31)

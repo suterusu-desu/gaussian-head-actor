@@ -158,7 +158,14 @@ def recessed_skin(faces, groups):
     return lining
 
 
-def _sample_regions(rig, part, mobile, density, rng, envelope=False):
+def _sample_regions(
+    rig, part, mobile, density, rng, envelope=False, *, ear_density=None
+):
+    if ear_density is not None:
+        if not envelope:
+            raise ValueError("Ear sampling needs a registered envelope")
+        if not np.isfinite(ear_density) or ear_density <= 0:
+            raise ValueError("Expected positive finite ear density")
     f = rig.F_np
     poses = []
     if getattr(rig, "native", False) or rig.closure is not None:
@@ -200,7 +207,9 @@ def _sample_regions(rig, part, mobile, density, rng, envelope=False):
         part[neck] = PART_NECK
         part[ear] = PART_EAR
         for region, den in (
-            (ear, 4.8),
+            # A separate area budget resolves the two sides of a tight fold
+            # without making the whole scalp or the neck more expensive.
+            (ear, 4.8 if ear_density is None else ear_density),
             (neck & ~ear, 2.5),
             (extra & ~ear & ~neck, 1.4),
         ):
@@ -248,13 +257,14 @@ def albedo(atlas, uv, tiles):
     return out
 
 
-def sample(rig, head, atlas, density, seed, *, envelope=False):
+def sample(rig, head, atlas, density, seed, *, envelope=False, ear_density=None):
     """Sample the registered limit surface without doing a second rest fit."""
     if not np.isfinite(density) or density <= 0:
         raise ValueError("Density must be positive")
     parts, mobile = regions(rig)
     face, bary, kind, radius, opacity = _sample_regions(
-        rig, parts, mobile, density, np.random.default_rng(seed), envelope
+        rig, parts, mobile, density, np.random.default_rng(seed), envelope,
+        ear_density=ear_density,
     )
     size = np.stack((radius, radius, 0.36 * radius), axis=1)
     return project(rig, head, atlas, face, bary, kind, size, opacity, parts[face])

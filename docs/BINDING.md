@@ -140,6 +140,10 @@ build a separate presentation.
 gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --short-back --out short
 ```
 
+With a measured contour the binding also discards free samples whose
+attachment lies on the discarded side of the cut. A strand can extend
+past the edge when its anchor is on the retained surface.
+
 `--short-back` needs the same raw stack, uniform background and training
 split as the measured trim. Include at least three distinct upright views
 from below the front, spanning several degrees, with a clear margin below
@@ -158,6 +162,16 @@ shorter and the opposite interior more visible even when the outer
 silhouette is unchanged. Compare the skin-to-interior transition as well
 as overall coverage in held rear, side and below-front views. Fit a fresh
 material to each binding.
+
+For a second alternative add `--balance-cut` to `--short-back`. When the
+posterior edge needs shortening, this also fits the sides of the rim.
+Use a full range of training azimuths, including both profiles, with the
+same empty backing. The fit samples a band on the original surface and
+balances the views by angular density. It limits how far the sides can
+recede and tries to return some central back coverage while preserving
+clearance in every low witness. The resulting boundary is fixed on the rig.
+It may show less neck than the photo in profile. Check for missing coverage
+as well as excess. This option never changes a camera or crops the output.
 
 For a smaller adjustment within the measured surface, Python callers can
 pass `support_budget=0.01` to `raw.contour.Contour`. This separately enables
@@ -230,3 +244,12 @@ turns and the hair behind the pinna. Compare held views with the same
 cameras and pixel support. An incorrect photo registration can still
 paint a second edge into hair, and removing mixed samples can leave a
 gap. Discard the alternative if either effect worsens.
+
+To resolve a tight ear fold, use `--envelope --ear-density 19.2` when
+binding a separate actor. The default is 4.8 sites per square millimetre.
+Quadrupling the area budget halves the tangent radius. Triangles still
+receive at least one site. Other surfaces keep their samples and the
+separate `--surface-ears` switch controls the removal of duplicate tissue.
+This trades memory and rendering time for depth precision. Check coverage
+and depth through the turn, using the registered surface from the same
+camera. Retrain materials for the resulting binding.

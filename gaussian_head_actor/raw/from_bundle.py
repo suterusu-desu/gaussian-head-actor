@@ -273,6 +273,11 @@ def collar_limit(centers, samples, origin, order=8):
     return fourier(theta) @ beta - slope * r
 
 
+def _anchored_above_cut(level, triangles, bary):
+    """The open edge clips the carrier, including points inside crossing faces."""
+    return (level[triangles] * bary).sum(axis=1) < 0
+
+
 def ear_overhang(rig, xyz, confidence):
     """Tissue duplicated in the optical layer of an envelope binding.
 
@@ -344,6 +349,12 @@ def bind(
         ids = ids[~ear_overhang(rig, x[ids], tissue[ids])]
     face = binding["face"][ids, 0]
     bary = binding["bary"][ids, 0]
+    if "neck_level" in trim:
+        # Background spill from the bust cut can look like a dark strand.
+        # Drop samples attached to the discarded side of the open surface
+        # without moving the clip or censoring strands by tip position.
+        keep = _anchored_above_cut(trim["neck_level"], rig.F_np[face], bary)
+        ids, face, bary = ids[keep], face[keep], bary[keep]
     n = len(surface["face"])
     field = dict(trim)
     # Contact surfaces are seeded from the registered texture. Replace
@@ -421,7 +432,11 @@ def from_bundle(
     socket_lining=False,
     short_back=False,
     surface_ears=False,
+    ear_density=None,
+    balance_cut=False,
 ):
+    if balance_cut and not short_back:
+        raise ValueError("--balance-cut requires --short-back")
     if surface_ears and not envelope:
         raise ValueError("--surface-ears requires --envelope")
     if short_back and (not envelope or contour_frames is None):
@@ -450,7 +465,9 @@ def from_bundle(
         openxr_map=head / "controls.npz",
     )
     rig = _load_rig(ctx, head)
-    surface = sample(rig, head, atlas, density, seed, envelope=envelope)
+    surface = sample(
+        rig, head, atlas, density, seed, envelope=envelope, ear_density=ear_density
+    )
     contour = None
     if contour_frames is not None:
         contour = Contour(
@@ -458,6 +475,7 @@ def from_bundle(
             head,
             Path(atlas),
             short_back=short_back,
+            balance_cut=balance_cut,
         )
     field = bind(
         rig,
@@ -495,10 +513,14 @@ def from_bundle(
         "deforming": int(field["count"]),
         "materials": {str(i): int(n) for i, n in zip(names, counts, strict=True)},
     }
+    if ear_density is not None:
+        report["ear_density_per_mm2"] = float(ear_density)
     if surface_ears:
         report["ear_tissue"] = "envelope"
     if short_back:
         report["presentation"] = "short-back"
+    if balance_cut:
+        report["balance_cut"] = True
     if "socket_rows" in field:
         start, end = field["socket_rows"]
         report["posterior_lid_samples"] = int(end - start)
