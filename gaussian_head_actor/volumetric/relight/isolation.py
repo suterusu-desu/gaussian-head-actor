@@ -83,10 +83,11 @@ def band(image, coverage, radius):
 
 
 @torch.no_grad()
-def votes(scene, indices, tissue, span, origin, photos, gate, draw=rasterize):
+def votes(
+    scene, indices, tissue, span, origin, photos, gate, draw=rasterize, *, extinction=None
+):
     """Adjoint compositing attributes a pixel to each fibre by T * alpha."""
     x, q, s, o = (v.detach() for v in (scene.x, scene.q, scene.s, scene.o))
-    bare = o.masked_fill(scene.hair, 0)
     sample = x.new_zeros(len(indices), 3)
     hits, peaks = (x.new_zeros(len(indices)) for _ in range(2))
     if len(photos.ids) < 3:
@@ -103,12 +104,14 @@ def votes(scene, indices, tissue, span, origin, photos, gate, draw=rasterize):
         if not 1 < reach <= 2 * photos.size:
             raise ValueError("Invalid projected pivot spacing")
         diameter = max(1, round(float(reach) * 0.25))
+        peak = o if extinction is None else extinction.sample(scene, w, k)
+        bare = peak.masked_fill(scene.hair, 0)
         occ, mask = draw(x, q, s, bare, tissue[:, None].to(x), w, k, photos.size)
         edge = band(occ[..., 0], mask, diameter)
         loss = torch.stack((edge * tint, tint, torch.ones_like(tint)), 2)
         with torch.enable_grad():
             probe = torch.zeros_like(x, requires_grad=True)
-            image = draw(x, q, s, o, probe, w, k, photos.size)[0]
+            image = draw(x, q, s, peak, probe, w, k, photos.size)[0]
             gradient = torch.autograd.grad((image * loss).sum(), probe)[0][indices]
         # Express pixel areas in a 720-wide sensor. A few tangential rays
         # with vanishing optical support must not erase a bright glint.
@@ -198,7 +201,12 @@ def repair(points, pigment, fresnel, weight, clean, span):
 @torch.no_grad()
 def isolate(actor, photos):
     """Apply once after material fitting. Return a serializable training record."""
+    if getattr(actor, "fiber_profiles", None) is not None:
+        raise ValueError("Isolate fibres before fitting directional profiles")
     s = actor.surface
+    extinction = getattr(actor, "extinction", None)
+    if extinction is not None and extinction.binding != s.binding_id:
+        raise ValueError("Stale camera extinction binding")
     m = actor.material
     ids = m.filaments
     if s.tissue_confidence is None or not len(ids):
@@ -212,7 +220,9 @@ def isolate(actor, photos):
     )
     span = (s.rig.J_rest[2] - s.rig.J_rest[3]).norm()
     pose = actor.pose().snapshot.pose
-    evidence = votes(pose, ids, region, span, s.rig.J_rest[0], photos, chroma)
+    evidence = votes(
+        pose, ids, region, span, s.rig.J_rest[0], photos, chroma, extinction=extinction
+    )
     weight, clean = choice(evidence, conf)
     rgb, glint = repair(pose.x[ids], m.color[ids], m.fiber_f0, weight, clean, span)
     affected = (rgb != m.color[ids]).any(dim=1) | (glint != m.fiber_f0)

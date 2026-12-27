@@ -79,9 +79,17 @@ def test_adjoint_excludes_hidden_fibres_and_reserved_images():
         visible = weights * tr
         return visible @ rgb, visible.sum(dim=2)
 
-    def measure():
+    def measure(extinction=None):
         return iso.votes(
-            scene, torch.arange(1, 4), ~hair, 6.0, v[0], photos, gate, draw=draw
+            scene,
+            torch.arange(1, 4),
+            ~hair,
+            6.0,
+            v[0],
+            photos,
+            gate,
+            draw=draw,
+            extinction=extinction,
         )
 
     response, peak, count = measure()
@@ -89,6 +97,21 @@ def test_adjoint_excludes_hidden_fibres_and_reserved_images():
     assert torch.equal(response[0], 2 * response[1])
     assert response[1, 0] > 0 and peak[0] > 0.9
     assert count.tolist() == [3, 3, 0]
+    # In exactly one view, remove the first sheet. The next sheet now
+    # receives its full share of that ray. Incident density stays fixed.
+    photos.k[0, 1, 1] = 2.0
+
+    def peaks(p, w, k):
+        assert p is scene
+        o = p.o.clone()
+        if k[1, 1] == 2:
+            o[1] = 0
+        return o
+
+    adjusted, _, hits = measure(Packet(sample=peaks))
+    torch.testing.assert_close(adjusted[0], response[0] * 2 / 3)
+    torch.testing.assert_close(adjusted[1], response[1] * 4 / 3)
+    assert hits.tolist() == [2, 3, 0] and scene.o[1] == 0.5
     backing.colors[:] = skin[:3]
     with pytest.raises(ValueError, match="ambiguous"):
         measure()
@@ -147,3 +170,13 @@ def test_archive_does_not_apply_twice(monkeypatch):
     assert finish(isolate_fibers=True)["fiber_isolation"] == {"changed": 64}
     with pytest.raises(ValueError, match="already applied"):
         finish(isolate_fibers=True)
+
+
+def test_no_stale_optical_dependencies():
+    with pytest.raises(ValueError, match="directional profiles"):
+        iso.isolate(Packet(fiber_profiles=object()), None)
+    with pytest.raises(ValueError, match="Stale camera extinction"):
+        iso.isolate(
+            Packet(surface=Packet(binding_id="new"), extinction=Packet(binding="old")),
+            None,
+        )

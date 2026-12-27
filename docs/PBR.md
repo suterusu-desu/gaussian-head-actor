@@ -315,6 +315,9 @@ It changes only intrinsic hair colour and specular strength. The original
 anatomy, opacity, cameras, orientations and binding stay fixed. It can run
 alongside `--lid-fold` and records the number of changed samples under
 `fit.fiber_isolation`. Run it once after fitting and detail refinement.
+The vote uses the camera-specific extinction in the lighting archive when
+present. Fit directional fibre profiles afterwards, since they depend on
+the material and the optical weights.
 
 Review the full turn in studio light and under a moving source, including
 low and profile views of both ears. The pass may darken legitimate warm
