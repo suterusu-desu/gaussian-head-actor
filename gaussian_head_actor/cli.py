@@ -79,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Fit a bounded incident and outgoing response per tissue splat")
 
     finish = sub.add_parser(
-        "neutral-finish", help="Finish the dry upper lid or separate fibre reflectance after fitting"
+        "neutral-finish", help="Measure upper lids and ears or separate fibre reflectance after fitting"
     )
     finish.add_argument("bundle", type=Path)
     finish.add_argument("actor", type=Path, help="Bound actor.json")
@@ -95,6 +95,10 @@ def build_parser() -> argparse.ArgumentParser:
     finish.add_argument(
         "--measure-fold", action="store_true",
         help="Estimate the dry upper lids from visible tissue in registered training cameras",
+    )
+    finish.add_argument(
+        "--measure-ears", action="store_true",
+        help="Re-estimate ear reflectance using visible rays from the calibrated training cameras",
     )
     finish.add_argument(
         "--isolate-fibers", action="store_true",

@@ -379,3 +379,28 @@ the colour of that surface. The estimate is least certain near the crease.
 It cannot recover a missing eyelash or an individual mark hidden at rest.
 Check each side in a slow wink, a rapid blink and grazing illumination.
 Lack of independent views of either eye stops calibration.
+
+### Ear reflectance under partial hair coverage
+
+After the studio fit, a lock of hair can leave a sharp shadow in the
+diffuse colour of the ear. Keep the original fit for comparison. Supply
+the original take order and the same binding. If you also separate hair
+reflectance, apply that first. Fit directional fibre profiles last.
+
+```sh
+gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-ears --out ears.npz
+```
+
+The optional pass renders the full studio image and attributes the
+brightness error to attached ear samples along the central sensor ray.
+Only training views contribute. Coverage, foreground purity and agreement
+between observations limit the change. Where views disagree and the
+estimated reflectance is substantially darker than the diffuse seed,
+nearby observations on the same connected ear surface constrain the fit.
+The pass stores the new diffuse reflectance and an `ear_measurement`
+summary. Geometry, binding, opacity, light sources and shadows stay fixed.
+
+Run the pass once. It needs at least three cameras with usable ear
+observations and cannot recover anatomy or texture hidden in every view.
+Inspect the front, both profiles and a lamp sweep. Reject a result that
+erases a genuine fold or introduces a visible shadow boundary.

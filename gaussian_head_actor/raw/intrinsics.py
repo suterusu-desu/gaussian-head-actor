@@ -116,11 +116,12 @@ def finish_neutral(
     out,
     lid_fold=False,
     measure_fold=False,
+    measure_ears=False,
     isolate_fibers=False,
 ):
     """Make a new archive using the existing train split and unchanged binding."""
-    if not (lid_fold or isolate_fibers or measure_fold):
-        raise ValueError("Choose --lid-fold, --measure-fold or --isolate-fibers")
+    if not (lid_fold or isolate_fibers or measure_fold or measure_ears):
+        raise ValueError("Choose --lid-fold, --measure-fold, --measure-ears or --isolate-fibers")
     if lid_fold and measure_fold:
         raise ValueError("Choose one upper lid estimate")
     result, photos, report = _resume(bundle, actor, material, targets, originals, out)
@@ -134,6 +135,12 @@ def finish_neutral(
         if "fiber_isolation" in report:
             raise ValueError("Fibre isolation already applied")
         report["fiber_isolation"] = isolate(result, photos)
+    if measure_ears:
+        from ..volumetric.relight.auricle import measure
+
+        if "ear_measurement" in report:
+            raise ValueError("Ear measurement already applied")
+        report["ear_measurement"] = measure(result, photos)
     if measure_fold:
         _refresh_fold(result, photos, report, measure=True)
     elif lid_fold:
