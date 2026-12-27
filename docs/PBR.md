@@ -296,6 +296,32 @@ off. Hold back independent views and lamps before fitting. Compare a run
 with the same split, seed and schedule without the prior. Response estimates
 are weak where the lamp misses the specular lobe or registration drifts.
 
+## Tissue colour bleeding into hair
+
+When hair and skin are distinguishable and the light backing is neutral,
+compare the finished material with this optional pass. It needs a bound
+ear or neck envelope and per-sample tissue confidence.
+
+```sh
+gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --isolate-fibers --out separated.npz
+```
+
+For each training camera, render the solid anatomy without hair. Near its
+silhouette, rays showing skin outside the registered surface can teach a
+second ear or neck to the hair behind it. The derivative of compositing
+assigns the evidence to the visible fibres. The pass estimates local
+colour and reflectance limits from nearby strands free of this evidence.
+It changes only intrinsic hair colour and specular strength. The original
+anatomy, opacity, cameras, orientations and binding stay fixed. It can run
+alongside `--lid-fold` and records the number of changed samples under
+`fit.fiber_isolation`. Run it once after fitting and detail refinement.
+
+Review the full turn in studio light and under a moving source, including
+low and profile views of both ears. The pass may darken legitimate warm
+highlights or reduce agreement with a photograph whose ear is misplaced.
+It requires darker hair, a clear colour difference and independent donors.
+Do not use it to infer a new ear shape or repair bad camera registration.
+
 ## Upper lid in motion
 
 An open-eye photograph can bake shadow into the dry fold. After optical

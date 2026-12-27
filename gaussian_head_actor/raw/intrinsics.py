@@ -104,17 +104,25 @@ def finish_neutral(
     targets,
     originals,
     out,
-    lid_fold,
+    lid_fold=False,
+    isolate_fibers=False,
 ):
     """Make a new archive using the existing train split and unchanged binding."""
-    if not lid_fold:
-        raise ValueError("Expected upper-lid fold transport")
+    if not (lid_fold or isolate_fibers):
+        raise ValueError("Choose --lid-fold or --isolate-fibers")
     result, photos, report = _resume(bundle, actor, material, targets, originals, out)
     if result.studio.takes != len(photos.names):
         raise ValueError("Expected the original training take count")
-    if getattr(result, "lid_fold", None) is not None:
+    if lid_fold and getattr(result, "lid_fold", None) is not None:
         raise ValueError("Lid fold already enabled")
-    result.enable_lid_fold()
+    if isolate_fibers:
+        from ..volumetric.relight.isolation import isolate
+
+        if "fiber_isolation" in report:
+            raise ValueError("Fibre isolation already applied")
+        report["fiber_isolation"] = isolate(result, photos)
+    if lid_fold:
+        result.enable_lid_fold()
     return save_fit(out, result, metadata=report)
 
 

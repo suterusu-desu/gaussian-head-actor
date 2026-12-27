@@ -79,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Fit a bounded incident and outgoing response per tissue splat")
 
     finish = sub.add_parser(
-        "neutral-finish", help="Bind the dry upper-lid fold after optical fitting"
+        "neutral-finish", help="Finish the dry upper lid or separate fibre reflectance after fitting"
     )
     finish.add_argument("bundle", type=Path)
     finish.add_argument("actor", type=Path, help="Bound actor.json")
@@ -88,8 +88,13 @@ def build_parser() -> argparse.ArgumentParser:
     finish.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
     finish.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
     finish.add_argument(
-        "--lid-fold", action="store_true", required=True,
+        "--lid-fold", action="store_true",
         help="Spread same-side dry tissue over newly exposed upper-lid area",
+    )
+
+    finish.add_argument(
+        "--isolate-fibers", action="store_true",
+        help="Limit tissue contamination of dark fibres near ears and neck on paired training views",
     )
 
     extinction = sub.add_parser(
