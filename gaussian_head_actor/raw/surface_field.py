@@ -161,10 +161,11 @@ def recessed_skin(faces, groups):
 def _sample_regions(rig, part, mobile, density, rng, envelope=False):
     f = rig.F_np
     poses = []
-    if rig.closure is not None:
-        v = rig.V_rest
+    if getattr(rig, "native", False) or rig.closure is not None:
+        from ..volumetric.native import blink_sample
+
         for phase in (0.5, 1.0):
-            posed = rig.closure.pose(v, v.new_zeros(v.shape), v.new_full((2,), phase))
+            posed = blink_sample(rig, phase)
             poses.append(posed.detach().cpu().numpy())
     area, scale = coverage_area(
         rig.V_rest_np, f, np.isin(part, (PART_LID_UPPER, PART_LID_LOWER)), poses

@@ -47,7 +47,7 @@ def provenance(bundle):
 def verify(bundle, head, model):
     record = json.loads((head / "head.json").read_text(encoding="utf-8"))
     if (
-        record.get("schema") != "gaussian-gnm-fit.head/1"
+        record.get("schema") != "gaussian-gnm-fit.head/2"
         or record.get("units") != "millimeters"
         or record.get("axes") != "opencv_xright_ydown_zforward"
         or any(record[k] != bundle.manifest[k] for k in ("units", "axes"))
@@ -57,9 +57,9 @@ def verify(bundle, head, model):
         raise ValueError("GNM model differs from the fitted model")
     if record.get("source") != provenance(bundle):
         raise ValueError("Fit was made with a different splat or cameras")
-    for key in ("subject.npz", "neutral.npz", "surface.npz", "controls.npz"):
-        if record["files"].get(key) != file_sha256(head / key):
-            raise ValueError(f"Missing or stale fitted head component: {key}")
+    from ..volumetric.native import reviewed
+
+    reviewed(head, record)
     return record
 
 
@@ -132,8 +132,8 @@ def _context(model, groups, head, out):
 
 def _load_rig(context, head):
     rig = OfficialGNMRig(context, "cpu")
-    if not rig.registered or rig.closure is None:
-        raise ValueError("Fitted rig requires contact-calibrated controls")
+    if not rig.registered or not rig.native:
+        raise ValueError("A new surface binding requires a reviewed native rig")
     with np.load(head / "neutral.npz", allow_pickle=False) as n:
         # The fitted cage stores (0,2,3) for its second triangle. The v4
         # model and its barycentric coordinates use the cyclic shift (2,3,0).
@@ -453,6 +453,7 @@ def from_bundle(
     names, counts = np.unique(field["part"], return_counts=True)
     report = {
         "schema": ACTOR,
+        "native_review": record["reviewed"],
         "source": record["source"],
         "hashes": {
             "subject": record["files"]["subject.npz"],
@@ -489,6 +490,11 @@ def load_actor(path, bundle=None):
     for key in ("subject", "openxr_map", "gnm_model", "rest_field"):
         if file_sha256(getattr(ctx, key)) != record["hashes"][key]:
             raise ValueError(f"Stale actor asset: {key}")
+    if "native_review" in record:
+        from ..volumetric.native import reviewed_pair
+
+        if reviewed_pair(ctx.resolve_subject(), ctx.resolve_openxr_map()) != record["native_review"]:
+            raise ValueError("Surface actor refers to a different registration")
     groups = ctx.vertex_groups_dir
     if (
         groups is None

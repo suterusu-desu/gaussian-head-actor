@@ -167,7 +167,9 @@ def complete_sockets(rig, field, *, seed=151):
     stay fixed. Rigid indices shift by len(transfer_map.added). Their
     order, source IDs, supports, transforms and material stay unchanged.
     """
-    if "socket_rows" in field or rig.closure is None:
+    from ..volumetric.native import blink_sample
+
+    if "socket_rows" in field or (rig.closure is None and not getattr(rig, "native", False)):
         raise ValueError("expected an unextended field with fitted lid closure")
     f, v = rig.F_np, rig.V_rest_np
     if not np.array_equal(field["rest"], v):
@@ -187,11 +189,8 @@ def complete_sockets(rig, field, *, seed=151):
     span = np.linalg.norm(rig.J_rest_np[2] - rig.J_rest_np[3])
     if not np.isfinite(depth[missing]).all() or not np.isfinite(span) or span <= 0:
         raise ValueError("missing eyelid boundary or interocular scale")
-    rest = rig.V_rest
     poses = [
-        rig.closure.pose(rest, rest.new_zeros(rest.shape), rest.new_full((2,), phase))
-        .cpu()
-        .numpy()
+        blink_sample(rig, phase).cpu().numpy()
         for phase in (0.5, 1.0)
     ]
     area, factor = coverage_area(v, f, missing, poses)

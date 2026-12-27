@@ -188,7 +188,9 @@ def lid_stencil(surface, *, width=0.46, neighbors=29):
     seeds = np.flatnonzero(rig.G["eyelid_thickness"])
     if not len(ids) or not len(seeds) or span <= 0 or not math.isfinite(span):
         raise ValueError("missing tarsal markers or invalid interocular span")
-    closed = rig.closure.pose(rest, torch.zeros_like(rest), rest.new_ones(2))
+    from ..native import blink_sample
+
+    closed = blink_sample(rig, 1.0, rest=rest)
     corners = surface.tri[ids]
     bary = surface.bary[ids]
     tri = corners.cpu().numpy()

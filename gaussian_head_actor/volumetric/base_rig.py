@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from gaussian_head_actor.limits import FACE_LIMIT
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F_nn
+from gaussian_capture import geometry as _geometry
+from torch import nn
+
+from gaussian_head_actor.limits import FACE_LIMIT
 
 from .context import AssetContext
 
@@ -51,15 +54,14 @@ PART_NECK = 14
 NUM_PARTS = 15
 
 
-from gaussian_capture.geometry import (
-    det_3x3_closed as det_3x3_closed,
-    inv_3x3_closed as inv_3x3_closed,
-    polar_decompose_3x3 as polar_decompose_3x3,
-    quat_to_rotmat as quat_to_rotmat,
-    rodrigues,
-    rotmat_to_quat as rotmat_to_quat,
-    so3_log as so3_log,
-)
+# Preserve these public geometry imports for existing clients.
+det_3x3_closed = _geometry.det_3x3_closed
+inv_3x3_closed = _geometry.inv_3x3_closed
+polar_decompose_3x3 = _geometry.polar_decompose_3x3
+quat_to_rotmat = _geometry.quat_to_rotmat
+rodrigues = _geometry.rodrigues
+rotmat_to_quat = _geometry.rotmat_to_quat
+so3_log = _geometry.so3_log
 
 
 def ordered_eye_rims(V: np.ndarray, F: np.ndarray, G: dict[str, np.ndarray]) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -119,6 +121,7 @@ class OfficialGNMRig:
 
         self.contact = None
         self.registered = "joint_bind" in s
+        self.native = "transfer" in s
         self.closure = None
         contact = False
         if ctx.rest_mesh is not None and ctx.rest_mesh.is_file():
@@ -128,6 +131,8 @@ class OfficialGNMRig:
         else:
             self.V_rest_np = s["v"].astype(np.float32)
 
+        if self.native and (contact or ctx.rest_mesh is not None):
+            raise ValueError("A native actor cannot use a replacement rest mesh")
         self.B_exp_np = s["basis"].astype(np.float32).copy()
         self.W_lbs_np = m["skinning_weights"].astype(np.float32)
         self.parents = m["joint_parent_indices"].astype(np.int64).tolist()
@@ -152,7 +157,14 @@ class OfficialGNMRig:
         if oxr_path is not None and oxr_path.is_file():
             oxr = np.load(oxr_path, allow_pickle=False)
             self.openxr_names = [str(x) for x in oxr["names"]]
-            self.openxr_W = torch.as_tensor(oxr["W"], dtype=torch.float32, device=self.device)
+            if self.native:
+                from .native import reviewed_pair, validate_pair
+
+                self.native_review = reviewed_pair(ctx.resolve_subject(), oxr_path)
+                frame = validate_pair(s, oxr, ctx.resolve_gnm_model(), self.V_rest_np)
+                self.model_to_capture = torch.as_tensor(frame, dtype=torch.float32, device=self.device)
+            else:
+                self.openxr_W = torch.as_tensor(oxr["W"], dtype=torch.float32, device=self.device)
             self.openxr_basis_cap = torch.as_tensor(
                 oxr["basis_cap"].reshape(68, -1), dtype=torch.float32, device=self.device
             )
@@ -165,7 +177,14 @@ class OfficialGNMRig:
                 from .registered import LidMotion
                 self.closure = LidMotion(oxr, self.openxr_names, self.openxr_W, self.G, len(self.V_rest_np))
 
-        self.eye_rims = ordered_eye_rims(self.V_rest_np, self.F_np, self.G)
+        if self.native and self.openxr_basis_cap is None:
+            raise ValueError("A native actor needs its paired OpenXR file")
+        # Classify the native rims in the neutral model frame even when the
+        # calibration has an arbitrary translation, scale or head orientation.
+        upright = self.V_rest_np
+        if self.native:
+            upright = (self.V_rest_np - s["t"]) @ np.linalg.inv(s["R"]) * [1, -1, -1]
+        self.eye_rims = ordered_eye_rims(upright, self.F_np, self.G)
         self.tri_part_np = self._classify_triangles()
         self.nbr_idx_np, self.nbr_mask_np = self._build_jbs_adjacency(max_deg=6)
 
@@ -176,7 +195,7 @@ class OfficialGNMRig:
             side_mask = (
                 self.G[side]
                 if side in self.G
-                else ((self.V_rest_np[:, 0] > 4.0) if side == "left" else (self.V_rest_np[:, 0] <= 4.0))
+                else ((upright[:, 0] > 4.0) if side == "left" else (upright[:, 0] <= 4.0))
             )
             ka = (
                 np.flatnonzero(side_mask & self.G["eyelid_keepabove"])
@@ -221,7 +240,8 @@ class OfficialGNMRig:
         c2 = torch.linalg.cross(n_c, c1, dim=-1)
         self.R_c = torch.stack([c1, c2, n_c], dim=-1)
 
-        self._build_dental_arch_barrier()
+        if not self.native:
+            self._build_dental_arch_barrier()
         if contact:
             from .tissue_contact import SurfaceContact
             # Registration and material playback already use this cage. Match
@@ -445,19 +465,29 @@ class OfficialGNMRig:
         return chk_dir, chk_dist, surf_r
 
     def openxr_to_expr(self, weights_68: torch.Tensor) -> torch.Tensor:
+        if self.native:
+            raise ValueError("Drive this rig with openxr_68 directly")
         assert self.openxr_W is not None, "openxr68_to_gnm383.npz missing"
         return weights_68 @ self.openxr_W
 
     def forward(
         self,
-        expr: torch.Tensor,
+        expr: torch.Tensor | None,
         gaze_deg: torch.Tensor | None = None,
         joint_rot: torch.Tensor | None = None,
         translation: torch.Tensor | None = None,
         slide_lids: bool = True,
         openxr_68: torch.Tensor | None = None,
     ):
-        if self.closure is not None:
+        """Evaluate with joint axis angles in capture radians, translation in mm.
+
+        Native actors accept a PCA vector or direct OpenXR controls. Convert
+        local HEAD axis angles to this frame with rotvec @ model_to_capture.
+        """
+        if self.native:
+            from .native import motion
+            V_bind = motion(self.V_rest, self.B_exp, self.openxr_basis_cap, expr, openxr_68)
+        elif self.closure is not None:
             nonblink, amount = self.closure.separate(expr, self.openxr_W, openxr_68)
             e = torch.cat([nonblink[:350].clamp(-FACE_LIMIT, FACE_LIMIT),
                            nonblink[350:382].clamp(-14., 14.), nonblink[382:].clamp(-3.5, 3.5)])
@@ -491,11 +521,11 @@ class OfficialGNMRig:
         for j, parent in enumerate(self.parents):
             R_w.append(R_loc[j] if parent < 0 else R_w[parent] @ R_loc[j])
         R_world = torch.stack(R_w, dim=0)
-        if self.closure is not None:
+        if self.native or self.closure is not None:
             from .registered import displacement_skinning, joint_positions
 
             t_world = joint_positions(J, self.parents, R_world, t_zero)
-            if slide_lids:
+            if slide_lids and not self.native:
                 V_bind = self.globe_contact.pose(V_bind, R_loc)
             V_world = displacement_skinning(V_bind, J, self.W_lbs, self.parents, R_world, t_zero)
         else:
@@ -511,7 +541,7 @@ class OfficialGNMRig:
             t_v = torch.einsum("jv,jk->vk", self.W_lbs, t_b2w)
             V_world = torch.einsum("vkl,vl->vk", R_v, V_bind) + t_v
 
-        if slide_lids and self.closure is None:
+        if slide_lids and self.closure is None and not self.native:
             delta_lid = torch.zeros_like(V_world)
             for side in ("right", "left"):
                 idx = self.eyelid_keepabove[side]
@@ -562,7 +592,7 @@ class RegionalMLP(nn.Module):
 class BlockDiagonalDeltas(nn.Module):
     """5 disjoint regional basis pools bound directly to parent surface splats."""
 
-    SPECS = [
+    SPECS: ClassVar[list] = [
         (0, 100, 16, slice(0, 100), 3.5),
         (1, 100, 16, slice(100, 200), 3.5),
         (2, 200, 12, slice(0, 200), 3.5),
@@ -742,6 +772,8 @@ def cage_weight(x: torch.Tensor) -> torch.Tensor:
 
 
 def upper_basis(r: OfficialGNMRig, subject_path: Path) -> torch.Tensor:
+    if getattr(r, "native", False):
+        raise ValueError("Native expression rows cannot be masked by a legacy cage")
     raw = torch.as_tensor(np.load(subject_path)["basis"], device=r.device, dtype=torch.float32)
     raw[:200] *= cage_weight(r.V_rest)[None, :, None]
     return raw.reshape(383, -1)

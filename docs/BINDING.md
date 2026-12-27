@@ -12,10 +12,14 @@ The fitting tool can run separately. Only its artifacts are required here.
 
 1. Finish reconstruction and refinement. Keep the final calibrated volume,
    frame order, training split and RGB uint8 frame stack together.
-2. Fit that **same volume** with `gaussian-gnm-fit head-fit`. Supply the
-   matching v4 groups, an OpenXR control map and `--strict-qa`. Keep
-   `head.json`, `neutral.npz`, `surface.npz`, `subject.npz` and `controls.npz`
-   together. See the [fitter guide](https://github.com/suterusu-desu/gaussian-gnm-fit/blob/main/docs/CAPTURE.md).
+2. Associate that **same volume** with a native v4 fit. Supply the matching
+   fitter groups and the original HEAD and OPENXR_HEAD checkpoints to
+   `gaussian-gnm-fit head-fit`. If the clean anatomy comes from a separate
+   scan, use `--scan` in the fitter to keep the appearance volume out of the
+   geometry solve. Inspect the complete raking-light plates, then use
+   `head-accept` on the reviewed candidate. Keep the **whole** fitted directory
+   including its reports, reference surfaces and plates. See the
+   [fitter guide](https://github.com/suterusu-desu/gaussian-gnm-fit/blob/main/docs/CAPTURE.md).
 3. Supply a registered, unlit sRGB atlas with `albedo.<UDIM>.png` for each
    used tile, including the measured eye and mouth tissue. Keep the original
    topology, triangle order and UVs.
@@ -47,6 +51,37 @@ from gaussian_head_actor.raw.from_bundle import load_actor
 
 context = load_actor("actor/actor.json", read_bundle("volume"))
 ```
+
+New bindings require a reviewed `gaussian-gnm-fit.head/2` registration.
+The loader verifies the paired motion archives, bind hashes, both subdivision
+levels, the closed-lid gaze sweep and the review images. Keep the original
+names and relative locations of the reviewed files. A historical actor can
+still play through its original loader. Refit a legacy neutral before using
+it for a new binding. Copying its old controls or replacing its neutral mesh
+invalidates the review.
+
+### Replay a registered rig on CPU
+
+```python
+import torch
+from gaussian_head_actor.volumetric.base_rig import OfficialGNMRig
+
+rig = OfficialGNMRig(context, "cpu")
+channels = torch.zeros(68)
+for name in ("eyes_closed_l", "eyes_closed_r"):
+    channels[rig.openxr_names.index(name)] = 1
+closed, *_ = rig.forward(None, openxr_68=channels)
+rest, *_ = rig.forward(torch.zeros(383))
+```
+
+Choose one input domain per sample. Pass native OpenXR weights in the
+recorded order, or pass a calibrated PCA vector directly. A zero PCA
+placeholder is permitted with OpenXR. The actor never fits the 68 values
+back into PCA and never adds a blink replacement to this rig. Explicit
+joint rotation vectors are in the actor's capture axes. For rotation
+vectors from the original model frame, multiply the row vectors by
+`rig.model_to_capture` once before calling `forward`. Material sampling
+measures the same closure used at playback.
 
 The field is the **initialization** for appearance training. It separates
 material from motion ownership, carries measured filament directions only
@@ -135,6 +170,8 @@ actor from the original fit. Use the *same camera bundle* throughout.
 ```sh
 gaussian-head-actor exterior-evidence volume actor/actor.json --targets images.npy --originals native.npy --out proposal.npz
 gaussian-gnm-fit head-register fitted model.npz proposal.npz adjusted
+# Inspect adjusted/qa-skin and adjusted/qa-rig before continuing.
+gaussian-gnm-fit head-accept adjusted model.npz --reviewed "$REVIEWED_CANDIDATE_DIGEST"
 gaussian-head-actor from-bundle volume adjusted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out adjusted-actor
 ```
 
