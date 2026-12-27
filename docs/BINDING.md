@@ -121,6 +121,11 @@ a gap between the lid and globe. Validate by tracing what is visible in the
 eye aperture at the extremes of gaze. An opaque layer behind the gap can
 make a check of total alpha look perfect.
 
+When every unrepresented triangle lies strictly inside its globe's convex
+hull at rest, there is no safe place for additional support. In that case
+the original field is returned unchanged. This check uses all the triangle
+corners. A partly exposed wall with no safe samples still raises an error.
+
 These options change the layout. Start a new material solve and recompute
 visibility when the field changes.
 

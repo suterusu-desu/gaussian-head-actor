@@ -105,6 +105,39 @@ def clearance_probes(rig, corners, bary):
     return result
 
 
+def _enclosed(rig, corners):
+    """Can none of these triangles supply a safe site even at rest?
+
+    A convex hull containing all three corners also contains the entire
+    triangle. This is a sufficient certificate for a no-op, independent
+    of the chosen sampling density. Ambiguous or partial coverage still
+    requires the normal pose sweep and a nonempty set of safe samples.
+    """
+    from scipy.spatial import ConvexHull, QhullError
+
+    assigned = np.zeros(len(corners), dtype=int)
+    for side in ("left", "right"):
+        member = rig.G[side]
+        mask = member[corners].all(1)
+        if not mask.any():
+            continue
+        assigned[mask] += 1
+        vertices = rig.V_rest_np
+        globe = vertices[member & rig.G["eye_exteriors"]]
+        if len(globe) < 4:
+            return False
+        try:
+            planes = ConvexHull(globe).equations
+        except QhullError:
+            return False
+        ids = np.unique(corners[mask])
+        for start in range(0, len(ids), 128):
+            points = vertices[ids[start : start + 128]]
+            if not np.all(points @ planes[:, :3].T + planes[:, 3] < -1e-6):
+                return False
+    return bool(np.all(assigned == 1))
+
+
 def _donors(rig, field, face, part, x):
     count = int(field["count"])
     src = field["face"][:count]
@@ -179,7 +212,7 @@ def complete_sockets(rig, field, *, seed=151):
         raise ValueError("invalid deforming prefix")
     missing = rig.G["eye_sockets"][f].all(1)
     missing[field["face"][:n0]] = False
-    if not missing.any():
+    if not missing.any() or _enclosed(rig, f[missing]):
         return field, SocketRows(
             np.arange(len(field["face"])), np.empty(0, int), np.empty((0, 9), int)
         )

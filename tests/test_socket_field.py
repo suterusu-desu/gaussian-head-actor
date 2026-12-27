@@ -87,6 +87,30 @@ def fixture(monkeypatch):
     return rig, field
 
 
+def test_enclosed_socket_is_a_proven_noop(monkeypatch):
+    rig, field = fixture(monkeypatch)
+    for start in (0, 12):
+        center = np.array([start, 0, 0])
+        bank = rig.V_rest_np[start : start + 6]
+        bank[:] = center + 0.05 * (bank - center)
+    result, rows = s.complete_sockets(rig, field)
+    assert result is field
+    assert len(rows.added) == len(rows.donors) == 0
+    np.testing.assert_array_equal(rows.old, np.arange(len(field["x"])))
+
+
+def test_one_exposed_corner_requires_regular_probe_selection(monkeypatch):
+    rig, field = fixture(monkeypatch)
+    for start in (0, 12):
+        center = np.array([start, 0, 0])
+        bank = rig.V_rest_np[start : start + 6]
+        bank[:] = center + 0.05 * (bank - center)
+    rig.V_rest_np[2, 2] = -1.1
+    monkeypatch.setattr(s, "clearance_probes", lambda r, c, b: np.zeros(len(c)))
+    with pytest.raises(ValueError, match="no socket support clears"):
+        s.complete_sockets(rig, field)
+
+
 def test_support_clearance_is_exact_projection():
     rng = np.random.default_rng(3)
     p = rng.normal(size=(51, 3))
