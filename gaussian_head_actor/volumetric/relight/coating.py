@@ -229,7 +229,7 @@ class Coating(Material):
         moved = local_moment(raw, self.reference[index], frame)
         return projected_bias(moved, albedo) * (self.charts[index, None] > 0)
 
-    def shade(self, pose, w, index, light):
+    def shade(self, pose, w, index, light, *, fold=None):
         """light takes receiver indices and returns incident rays at those sites."""
         frame = pose.frame[index]
         geo = frame[:, :, 2]
@@ -237,9 +237,15 @@ class Coating(Material):
         view = F.normalize(origin - pose.x[index], dim=-1)
         pick, reverse = self.receivers.select(index, geo, view)
         channels = self.channels(index)
+        if fold is not None:
+            fold.prepare(channels)
         n = bend(frame, channels.normal)
         bias = self.bias(index, frame, channels.albedo)
+        if fold is not None:
+            bias = fold.attenuate(bias)
         terms = energy(
             channels, n, pose.axis[index], view, light(pick), reverse, bias, geo
         )
+        if fold is not None:
+            fold.distribute(terms)
         return terms, channels

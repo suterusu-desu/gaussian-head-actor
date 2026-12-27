@@ -42,7 +42,7 @@ def project_detail(material):
 class Detail:
     """One restart with a fixed visibility field. No centers or axes are fitted."""
 
-    def __init__(self, actor, photos, *, cache_views=0, site_moment=False):
+    def __init__(self, actor, photos, *, cache_views=0, site_moment=False, olat=None):
         if cache_views < 0:
             raise ValueError("Expected a non-negative cache size")
         self.actor, self.photos = actor, photos
@@ -50,6 +50,11 @@ class Detail:
         self.limit = cache_views
         m = actor.material.requires_grad_(False)
         actor.studio.requires_grad_(False)
+        self.meter = None
+        if olat is not None:
+            from .measurements import Meter
+
+            self.meter = Meter.read(olat, actor.surface, m)
         self.frame = actor.pose()
         self.frame.prepare_studio()
         self.pose = self.frame.snapshot.pose
@@ -108,6 +113,8 @@ class Detail:
             + 0.0004 * (m.moment - self.moment).square().mean()
             + 0.038 * (m.normal - self.normal).square().mean()
         )
+        if self.meter is not None:
+            penalty = penalty + self.meter.error(plan.index, channels)
         if self.site is not None:
             penalty = penalty + 0.00023 * self.site.square().mean()
         return (

@@ -274,3 +274,43 @@ log-odds representation clips opacity to [0.000001, 0.999999].
   A generic point viewer displays the preview without wet-eye optics,
   sensor integration, light-space transmittance or live rig controls.
   Use `neutral-render` for a physically illuminated reference.
+
+## Registered moving light
+
+Use a compatible `gaussian-capture olat` archive or its corresponding
+reflectance archive on the current bind. The coordinates must match the
+registered neutral vertices in millimetres. Fitting a new neutral requires
+fresh registration or an explicitly transferred reflectance file.
+
+```sh
+gaussian-head-actor neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --olat sweep.npz --out measured.npz
+gaussian-head-actor neutral-detail volume actor/actor.json measured.npz --originals native.npy --targets matte.npy --olat sweep.npz --out measured-detail.npz
+```
+
+Supply the prior at each stage where it is wanted. The second command
+continues the same constrained fit. Neither command adds the sweep as
+illumination. Check the archive's `fit.moving_light` and the texture pass
+records for its digest, relative gain and site counts. The median gain is
+relative to the registered pigment. Light distance and intensity can trade
+off. Hold back independent views and lamps before fitting. Compare a run
+with the same split, seed and schedule without the prior. Response estimates
+are weak where the lamp misses the specular lobe or registration drifts.
+
+## Upper lid in motion
+
+An open-eye photograph can bake shadow into the dry fold. After optical
+fitting, try same-side pigment transport on newly exposed upper-lid area.
+
+```sh
+gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --lid-fold --out fold.npz
+gaussian-head-actor neutral-render actor/actor.json fold.npz --take 0 --out neutral.png
+```
+
+Use the original take order. The result records `lid-area/1` and rebuilds
+its local surface quadrature on load. No new expression channels are
+required. The evaluated area of the posed triangles drives the effect.
+It cannot close an anatomically open eye. Run the native rig check first.
+Inspect neutral, intermediate and peak closure in frontal and oblique
+views, then wink independently under two opposing lights. Excess diffusion
+can soften a valid crease. Keep the original file for comparison.
+The GLB and PLY neutral previews do not carry this runtime transport.

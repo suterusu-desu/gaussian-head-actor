@@ -273,6 +273,22 @@ def collar_limit(centers, samples, origin, order=8):
     return fourier(theta) @ beta - slope * r
 
 
+def ear_overhang(rig, xyz, confidence):
+    """Tissue duplicated in the optical layer of an envelope binding.
+
+    The envelope already samples the complete ear at the registered depth.
+    A bright free copy can obscure the helix and concha on a turn. Test the
+    tissue posterior *before* the overhang is assigned a fibre material.
+    The reach is relative to the distance between the ocular pivots.
+    """
+    ears = rig.V_rest_np[rig.G["ears"]]
+    scale = np.linalg.norm(rig.J_rest_np[2] - rig.J_rest_np[3])
+    if not len(ears) or not np.isfinite(scale) or scale <= 0:
+        raise ValueError("Need registered ears and separate ocular pivots")
+    distance = cKDTree(ears).query(xyz)[0]
+    return (distance < 0.58 * scale) & (confidence >= 0.48)
+
+
 def bind(
     rig,
     cloud,
@@ -284,6 +300,7 @@ def bind(
     envelope=False,
     contour: Contour | None = None,
     socket_lining=False,
+    surface_ears=False,
 ):
     """Make one fitted field, preserving visible rigid detail and source IDs."""
     x = cloud["x"]
@@ -319,6 +336,12 @@ def bind(
         rigid &= (labels == PART_HAIR) | overhang
         labels[rigid] = PART_HAIR
     ids = np.flatnonzero(rigid)
+    if surface_ears:
+        if not envelope:
+            raise ValueError("Surface-only ear tissue requires envelope sampling")
+        # Discard duplicate observations rather than folding them into the
+        # skin initialization below, whose input split stays unchanged.
+        ids = ids[~ear_overhang(rig, x[ids], tissue[ids])]
     face = binding["face"][ids, 0]
     bary = binding["bary"][ids, 0]
     n = len(surface["face"])
@@ -397,7 +420,10 @@ def from_bundle(
     contour_frames: np.ndarray | str | Path | None = None,
     socket_lining=False,
     short_back=False,
+    surface_ears=False,
 ):
+    if surface_ears and not envelope:
+        raise ValueError("--surface-ears requires --envelope")
     if short_back and (not envelope or contour_frames is None):
         raise ValueError("--short-back requires --envelope and --contour-frames")
     b = read_bundle(bundle)
@@ -443,6 +469,7 @@ def from_bundle(
         envelope=envelope,
         contour=contour,
         socket_lining=socket_lining,
+        surface_ears=surface_ears,
     )
     carry_directions(field, observed, b.num_splats)
     if not all(np.isfinite(v).all() for v in field.values()):
@@ -468,6 +495,8 @@ def from_bundle(
         "deforming": int(field["count"]),
         "materials": {str(i): int(n) for i, n in zip(names, counts, strict=True)},
     }
+    if surface_ears:
+        report["ear_tissue"] = "envelope"
     if short_back:
         report["presentation"] = "short-back"
     if "socket_rows" in field:

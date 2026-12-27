@@ -27,6 +27,7 @@ def fit_neutral(
     eye_views=156,
     refine_optics=False,
     sclera_views=0,
+    olat=None,
     **options,
 ):
     if Path(out).suffix.lower() != ".npz" or Path(out).exists():
@@ -39,7 +40,8 @@ def fit_neutral(
     capture = read_bundle(bundle)
     surface = BoundSurface.open(actor, capture)
     photos = Photographs(capture, targets, originals, device=surface.device)
-    fit = Inversion(surface, photos, schedule)
+    light = {} if olat is None else {"olat": olat}
+    fit = Inversion(surface, photos, schedule, **light)
 
     def step(_, stats):
         print(json.dumps(stats), file=sys.stderr, flush=True)
@@ -52,6 +54,8 @@ def fit_neutral(
         "source": asdict(fit.key) if fit.key is not None else None,
         "training": fit.stats,
     }
+    if olat is not None:
+        report["moving_light"] = fit.meter.report
     del fit
     result = LitActor(surface, material, studio)
     report["eyes"] = result.calibrate_eyes(
@@ -92,6 +96,28 @@ def _resume(bundle, actor, material, targets, originals, out):
     return result, photos, report
 
 
+def finish_neutral(
+    bundle,
+    actor,
+    material,
+    *,
+    targets,
+    originals,
+    out,
+    lid_fold,
+):
+    """Make a new archive using the existing train split and unchanged binding."""
+    if not lid_fold:
+        raise ValueError("Expected upper-lid fold transport")
+    result, photos, report = _resume(bundle, actor, material, targets, originals, out)
+    if result.studio.takes != len(photos.names):
+        raise ValueError("Expected the original training take count")
+    if getattr(result, "lid_fold", None) is not None:
+        raise ValueError("Lid fold already enabled")
+    result.enable_lid_fold()
+    return save_fit(out, result, metadata=report)
+
+
 def fit_neutral_detail(
     bundle,
     actor,
@@ -104,6 +130,7 @@ def fit_neutral_detail(
     seed=0,
     cache_views=0,
     site_moment=False,
+    olat=None,
 ):
     """Refine registered texture while keeping the geometry and light directions fixed."""
     from ..volumetric.relight.detail import Detail
@@ -116,7 +143,8 @@ def fit_neutral_detail(
     history = report.setdefault("texture_passes", [])
     if not isinstance(history, list):
         raise TypeError("Invalid texture training record")
-    fit = Detail(result, photos, cache_views=cache_views, site_moment=site_moment)
+    light = {} if olat is None else {"olat": olat}
+    fit = Detail(result, photos, cache_views=cache_views, site_moment=site_moment, **light)
 
     def progress(epoch, loss):
         print(
@@ -131,6 +159,7 @@ def fit_neutral_detail(
             "seed": seed,
             "site_moment": site_moment,
             "objective": losses,
+            **({"moving_light": fit.meter.report} if olat is not None else {}),
         }
     )
     return save_fit(out, result, metadata=report)

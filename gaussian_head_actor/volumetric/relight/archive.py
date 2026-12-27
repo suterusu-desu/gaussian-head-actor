@@ -43,6 +43,8 @@ def _header(archive, identity):
             raise ValueError("Expected a neutral lighting archive")
         if header.get("binding") != identity:
             raise ValueError("Material belongs to another binding")
+        if "fold" in header and header["fold"] != "lid-area/1":
+            raise ValueError("Unsupported lid fold transport")
         count = header["studio"]
         for k, lo, hi in [
             ("takes", 1, 65536),
@@ -106,6 +108,8 @@ def save_fit(path, actor, *, metadata=None):
     if getattr(actor.material, "site_moment", None) is not None:
         actor.material.check_detail()
         header["detail"] = "rest-moment/1"
+    if getattr(actor, "lid_fold", None) is not None:
+        header["fold"] = "lid-area/1"
     extinction = getattr(actor, "extinction", None)
     if extinction is not None:
         if extinction.binding != actor.surface.binding_id:
@@ -163,6 +167,8 @@ def load_fit(path, surface):
             raise ValueError("Invalid light configuration")
         eyes = OpticalMaterial.from_arrays(archive, device=surface.device)
         actor = LitActor(surface, m, l, eyes)
+        if "fold" in header:
+            actor.enable_lid_fold()
         if "extinction" in header or "camera_extinction" in archive:
             from .extinction import CameraExtinction
 

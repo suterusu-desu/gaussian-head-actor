@@ -193,7 +193,7 @@ def color_prior(index, channels, material, light):
 class Inversion:
     """A single fit and its bounded cache of geometry-only angular projections."""
 
-    def __init__(self, surface, photos, options):
+    def __init__(self, surface, photos, options, *, olat=None):
         self.surface = surface
         self.rest = surface.pose()
         self.photos = photos
@@ -212,6 +212,12 @@ class Inversion:
                 zip(photos.backing.frames, photos.w, photos.k, strict=True),
             )
             self.studio.meter(self.key)
+        self.meter = None
+        if olat is not None:
+            from .measurements import Meter
+
+            self.meter = Meter.read(olat, surface, m)
+            self.meter.initialize(m)
         self.guide = m.color.detach().clone()
         self.projector = Projection(m)
         self.smoother = SmoothNormals(self.rest.pose, m)
@@ -301,6 +307,8 @@ class Inversion:
             value = value + 0.0011 * self.studio.dimmer.square().mean()
         if phase == "calibration":
             return value
+        if self.meter is not None:
+            value = value + self.meter.error(plan.index, ch)
         slope = m.moment
         i, j = self.links.T
         smooth = (

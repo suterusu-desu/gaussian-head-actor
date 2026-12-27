@@ -34,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("--coverage", type=int, default=8, help="Whole training epochs")
     inv.add_argument("--polish", type=int, default=5, help="Fixed-geometry training epochs")
     inv.add_argument("--cache-views", type=int, default=0, help="Projection cache capacity in views")
+    inv.add_argument("--olat", type=Path, help="Registered light sweep or transferred reflectance")
     inv.add_argument("--eye-views", type=int, default=156)
     inv.add_argument("--measure-key", action=argparse.BooleanOptionalAction, default=True)
     inv.add_argument(
@@ -70,11 +71,26 @@ def build_parser() -> argparse.ArgumentParser:
     detail.add_argument("--targets", type=Path, required=True, help="Matted RGB in bundle order")
     detail.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
     detail.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
+    detail.add_argument("--olat", type=Path, help="Registered light sweep or transferred reflectance")
     detail.add_argument("--epochs", type=int, default=5)
     detail.add_argument("--cache-views", type=int, default=0)
     detail.add_argument("--seed", type=int, default=0)
     detail.add_argument("--site-moment", action="store_true",
                         help="Fit a bounded incident and outgoing response per tissue splat")
+
+    finish = sub.add_parser(
+        "neutral-finish", help="Bind the dry upper-lid fold after optical fitting"
+    )
+    finish.add_argument("bundle", type=Path)
+    finish.add_argument("actor", type=Path, help="Bound actor.json")
+    finish.add_argument("material", type=Path, help="Existing lighting NPZ")
+    finish.add_argument("--targets", type=Path, required=True, help="Matted RGB in bundle order")
+    finish.add_argument("--originals", type=Path, required=True, help="Native RGB in bundle order")
+    finish.add_argument("--out", type=Path, required=True, help="New lighting NPZ")
+    finish.add_argument(
+        "--lid-fold", action="store_true", required=True,
+        help="Spread same-side dry tissue over newly exposed upper-lid area",
+    )
 
     extinction = sub.add_parser(
         "neutral-extinction", help="Calibrate camera coverage on a fitted hair volume"
@@ -154,6 +170,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--socket-lining",
         action="store_true",
         help="Add registered posterior eyelid tissue for oblique eye coverage",
+    )
+    bind.add_argument(
+        "--surface-ears", action="store_true",
+        help="Remove duplicate free tissue over the registered ear envelope",
     )
     bind.add_argument("--workers", type=int, default=4)
     bind.add_argument("--seed", type=int, default=31)
@@ -394,6 +414,10 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
         from .raw.intrinsics import fit_neutral_detail
 
         return fit_neutral_detail(**{k: v for k, v in vars(args).items() if k != "op"})
+    if op == "neutral-finish":
+        from .raw.intrinsics import finish_neutral
+
+        return finish_neutral(**{k: v for k, v in vars(args).items() if k != "op"})
     if op == "neutral-fibers":
         from .raw.fiber_profiles import fit_neutral_fibers
 

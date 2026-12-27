@@ -215,3 +215,18 @@ Check the peak central aperture and eye-layer transmittance separately.
 Inspect profile and elevated views in motion. A good static match alone
 does not qualify the rig. Preserve camera, geometry and material provenance
 when comparing stages.
+
+## Ear ownership
+
+An envelope can include a duplicate of the ear among its free volume
+samples. With `--envelope --surface-ears`, keep the complete registered
+ear surface and omit nearby free samples with a high tissue posterior.
+The distance uses the spacing between the two ocular pivots. This option
+requires a new material fit and changes the binding digest. It leaves
+the anatomical carrier and its motion dictionaries alone.
+
+Use the default first. Inspect both profiles, the lower lobes during
+turns and the hair behind the pinna. Compare held views with the same
+cameras and pixel support. An incorrect photo registration can still
+paint a second edge into hair, and removing mixed samples can leave a
+gap. Discard the alternative if either effect worsens.

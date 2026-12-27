@@ -52,8 +52,15 @@ class LitActor:
         self.charts = Charts.from_labels(material.charts)
         self.layer = OpticalLayer.bind(surface)
         self.extinction = None
+        self.lid_fold = None
         self.boundary = WetBoundary.bind(surface)
         self.eyes = eyes if eyes is not None else self.layer.seed
+
+    def enable_lid_fold(self):
+        """Bind the measured dry-fold prior after all neutral material edits."""
+        from .lid_fold import LidFold
+
+        self.lid_fold = LidFold(self.surface, self.material)
 
     def pose(self, **kwargs):
         return LitFrame(self, self.material.finish(self.surface.pose(**kwargs)))
@@ -98,6 +105,8 @@ class LitFrame:
     def __init__(self, actor, snapshot):
         self.actor = actor
         self.snapshot = snapshot
+        lid_fold = getattr(actor, "lid_fold", None)
+        self.fold = None if lid_fold is None else lid_fold.pose(snapshot.vertices)
         self.seen = None
         self.cap = None
         self.paths = None
@@ -151,7 +160,10 @@ class LitFrame:
             ids = Integration.camera(f, p, w, k, size).index
         else:
             ids = torch.arange(len(p.x), device=p.x.device)
-        parts, _ = f.material.shade(p, w, ids, light)
+        # Optical calibration uses a neutral sparse pass. Only full renders
+        # have complete support for conservative surface quadrature.
+        extra = {} if calibrating or self.fold is None else {"fold": self.fold}
+        parts, _ = f.material.shade(p, w, ids, light, **extra)
         features = sum(parts.values())
         if calibrating:
             features = p.x.new_zeros(p.x.shape).index_copy(0, ids, features)
