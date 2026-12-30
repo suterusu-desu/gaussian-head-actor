@@ -23,7 +23,7 @@ def test_ear_retirement_depends_on_tissue_and_head_scale():
 def _sample(ear_density=None, *, envelope=True):
     import numpy as np
 
-    from gaussian_head_actor.raw import surface_field as sf
+    from gaussian_head_actor.legacy import surface_field as sf
 
     # One independent triangle of each type. Two teeth faces distinguish
     # crown from gum. The last three triangles span ear, neck and scalp.

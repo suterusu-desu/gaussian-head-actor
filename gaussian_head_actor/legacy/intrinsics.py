@@ -10,11 +10,11 @@ from pathlib import Path
 
 from gaussian_capture.bundle import read_bundle
 
-from ..volumetric.relight.archive import save_fit
 from ..volumetric.relight.inverse import Inversion, Schedule
 from ..volumetric.relight.photographs import Photographs
-from ..volumetric.relight.physical import LitActor
 from ..volumetric.relight.surface import BoundSurface
+from .archive import save_fit
+from .physical import LitActor
 
 
 def fit_neutral(
@@ -62,7 +62,7 @@ def fit_neutral(
         photos, views=eye_views, size=schedule.shadow_size, slices=schedule.slices
     )
     if refine_optics or sclera_views:
-        from ..volumetric.relight.refine_optics import refine_optics as refine
+        from .refine_optics import refine_optics as refine
 
         options = {} if refine_optics else {"lid_views": 0, "film_views": 0}
         report["optics"] = refine(
@@ -79,7 +79,7 @@ def fit_neutral(
 def _resume(bundle, actor, material, targets, originals, out):
     import numpy as np
 
-    from ..volumetric.relight.archive import load_fit
+    from .archive import load_fit
 
     if Path(out).suffix.lower() != ".npz" or Path(out).exists():
         raise ValueError("Specify a new .npz output file")
@@ -100,7 +100,7 @@ def _refresh_fold(result, photos, report, *, measure=False):
     """Recompute an active estimate whenever fitted pigments or coverage change."""
     installed = getattr(getattr(result, "lid_fold", None), "strip", None)
     if measure or installed is not None:
-        from ..volumetric.relight.dry_lid import calibrate
+        from .dry_lid import calibrate
 
         strip, report["dry_lid"] = calibrate(result, photos)
         result.enable_lid_fold(strip=strip)
@@ -210,7 +210,7 @@ def fit_neutral_optics(
     sclera_views=0,
 ):
     """Reuse a fitted archive, its binding and its calibrated training set."""
-    from ..volumetric.relight.refine_optics import refine_optics
+    from .refine_optics import refine_optics
 
     result, photos, report = _resume(bundle, actor, material, targets, originals, out)
     prior = report.get("optics", {})
@@ -321,7 +321,7 @@ def render_neutral(
     import torch
     from PIL import Image
 
-    from ..volumetric.relight.archive import load_fit
+    from .archive import load_fit
 
     path = Path(out)
     kind = path.suffix.lower()

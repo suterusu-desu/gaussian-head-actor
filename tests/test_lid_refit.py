@@ -8,15 +8,16 @@ import torch
 from gaussian_capture.aperture_sampling import Aperture
 from gaussian_capture.surface_sampling import Charts, Sampling
 
-from gaussian_head_actor.volumetric.relight import integration, lid_refit
-from gaussian_head_actor.volumetric.relight.integration import Integration
-from gaussian_head_actor.volumetric.relight.lid_refit import (
+from gaussian_head_actor.legacy import lid_refit
+from gaussian_head_actor.legacy.lid_refit import (
     _confidence,
     _Fold,
     _Footprints,
     _View,
     refit_upper_lids,
 )
+from gaussian_head_actor.volumetric.relight import integration
+from gaussian_head_actor.volumetric.relight.integration import Integration
 
 
 def test_exact_chart_transfer_and_area(monkeypatch):

@@ -10,6 +10,7 @@ from gaussian_capture.aperture_sampling import Aperture
 from gaussian_capture.relight.fiber_profile import band_light
 from gaussian_capture.surface_sampling import Charts, Sampling
 
+from gaussian_head_actor.legacy.physical import LitFrame
 from gaussian_head_actor.volumetric.relight import render
 from gaussian_head_actor.volumetric.relight.fiber_profiles import (
     COLUMNS,
@@ -18,7 +19,6 @@ from gaussian_head_actor.volumetric.relight.fiber_profiles import (
     available,
 )
 from gaussian_head_actor.volumetric.relight.integration import Integration
-from gaussian_head_actor.volumetric.relight.physical import LitFrame
 
 
 def setup():

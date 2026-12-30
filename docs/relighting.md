@@ -1,6 +1,6 @@
 # Relightable material
 
-For a volume bound with `from-bundle`, use [neutral-fit and neutral-render](PBR.md).
+For historical `legacy-surface from-bundle` volumes, see [legacy lighting replay](PBR.md).
 The instructions below cover the painted field checkpoint workflow.
 
 The bound head of `raw.field_train` stores colors with the studio light in them. This optional stage replaces them by a material and an explicit light. It changes no other stage, and it keeps geometry, opacity and binding frozen.

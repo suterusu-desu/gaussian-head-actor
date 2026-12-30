@@ -16,11 +16,11 @@ import numpy as np
 import torch
 from gaussian_capture.aperture_sampling import Aperture
 
-from ..base_rig import PART_LID_UPPER
-from .integration import Integration
-from .lid_pigment import LidPigment
+from ..volumetric.base_rig import PART_LID_UPPER
+from ..volumetric.relight.integration import Integration
+from ..volumetric.relight.lid_pigment import LidPigment
+from ..volumetric.relight.render import Pose, decode, encode, rasterize
 from .matched_optics import ApertureFit
-from .render import Pose, decode, encode, rasterize
 
 
 @dataclass(frozen=True)

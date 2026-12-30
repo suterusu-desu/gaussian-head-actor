@@ -16,13 +16,13 @@ import torch
 from gaussian_capture.relight.light import Rays, Visibility
 from gaussian_capture.relight.shading import along, gather
 
-from .cap_visibility import _cast, _options
-from .ocular import unit
+from ..volumetric.relight.cap_visibility import _cast, _options
+from ..volumetric.relight.ocular import unit
+from ..volumetric.relight.render import rasterize
 from .optical import OpticalLayer, _check_rays, incident
-from .render import rasterize
 
 if TYPE_CHECKING:
-    from .surface import Snapshot
+    from ..volumetric.relight.surface import Snapshot
 
 
 @dataclass

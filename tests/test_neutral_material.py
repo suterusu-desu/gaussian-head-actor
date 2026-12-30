@@ -10,7 +10,10 @@ import pytest
 import torch
 from gaussian_capture.relight.light import Rays, Visibility
 
-from gaussian_head_actor.raw.intrinsics import _lamp, _pose, camera
+from gaussian_head_actor.legacy import archive
+from gaussian_head_actor.legacy.intrinsics import _lamp, _pose, camera
+from gaussian_head_actor.legacy.optical import OpticalMaterial
+from gaussian_head_actor.legacy.physical import Photograph
 from gaussian_head_actor.volumetric.base_rig import (
     PART_EAR,
     PART_HAIR,
@@ -21,12 +24,9 @@ from gaussian_head_actor.volumetric.base_rig import (
     PART_NECK,
     PART_SKIN,
 )
-from gaussian_head_actor.volumetric.relight import archive
 from gaussian_head_actor.volumetric.relight.coating import Coating
 from gaussian_head_actor.volumetric.relight.frames import KIND_OF_PART
 from gaussian_head_actor.volumetric.relight.inverse import Inversion, Schedule
-from gaussian_head_actor.volumetric.relight.optical import OpticalMaterial
-from gaussian_head_actor.volumetric.relight.physical import Photograph
 from gaussian_head_actor.volumetric.relight.radiometry import (
     Receivers,
     SoftboxStudio,

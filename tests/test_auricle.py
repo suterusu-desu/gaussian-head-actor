@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 import torch
 
-from gaussian_head_actor.raw import intrinsics
+from gaussian_head_actor.legacy import intrinsics
 from gaussian_head_actor.volumetric.relight import auricle
 from gaussian_head_actor.volumetric.relight.render import decode
 

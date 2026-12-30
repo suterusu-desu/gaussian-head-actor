@@ -9,9 +9,9 @@ import torch
 from test_matched_optics import observed
 from test_optical import fixture
 
-from gaussian_head_actor.volumetric.relight.film_fit import _SLOPES, _select
-from gaussian_head_actor.volumetric.relight.matched_optics import ApertureFit
-from gaussian_head_actor.volumetric.relight.optical import OpticalMaterial
+from gaussian_head_actor.legacy.film_fit import _SLOPES, _select
+from gaussian_head_actor.legacy.matched_optics import ApertureFit
+from gaussian_head_actor.legacy.optical import OpticalMaterial
 from gaussian_head_actor.volumetric.relight.tear_film import MAX_SLOPE, angular_filter
 
 

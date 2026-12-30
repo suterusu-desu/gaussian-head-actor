@@ -17,14 +17,14 @@ import torch
 import torch.nn.functional as F
 from gaussian_capture.export import C0, FLIP, read_ply
 
-from .. import base_rig, splat_export
+from ..volumetric import base_rig, splat_export
+from ..volumetric.relight.frames import bend
+from ..volumetric.relight.material import KINDS
+from ..volumetric.relight.render import encode
+from ..volumetric.relight.scleral_exchange import Meridian
+from ..volumetric.relight.surface import BoundSurface
 from .archive import FORMAT, load_fit
-from .frames import bend
-from .material import KINDS
 from .optical import OpticalSamples, scleral_distance
-from .render import encode
-from .scleral_exchange import Meridian
-from .surface import BoundSurface
 
 
 def _host(tensor):

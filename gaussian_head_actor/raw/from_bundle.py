@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: MIT
-"""Consume a calibrated splat bundle and its fitted neutral v4 cage.
+"""Validate a calibrated bundle and bind supplied samples to its neutral v4 cage.
 
 The triangles, rig, observations and camera sequence must describe the same
-reconstruction. This command does not solve identity, read expression clips,
-or import the upstream fitter. All supplied assets stay external to the code.
+reconstruction. The caller supplies the surface samples. Only the explicit
+legacy path generates a fixed-radius surface/1 field.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import numpy as np
-from gaussian_capture.bundle import read_bundle
 from gaussian_capture.visibility import fingerprint, observation_ids
 from scipy.spatial import cKDTree
 
@@ -33,10 +33,24 @@ from ..volumetric.base_rig import (
 )
 from ..volumetric.context import AssetContext, file_sha256
 from ..volumetric.train.freespace import attach_to_gnm_mesh
-from .contour import Contour, TrainingViews
-from .surface_field import regions, sample
+from .contour import Contour
+from .surface_field import regions
 
 ACTOR = "gaussian-head-actor.surface/1"
+
+
+def binding_id(manifest):
+    """Digest the content identities, independent of a move between machines.
+
+    BoundSurface.open checks the assets themselves. This comparison also
+    includes vertex groups and the calibrated input behind the binding.
+    """
+    record = json.loads(Path(manifest).read_text(encoding="utf8"))
+    keys = ("schema", "source", "hashes", "vertex_group_hashes")
+    canonical = json.dumps(
+        {k: record[k] for k in keys}, sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def provenance(bundle):
@@ -413,120 +427,6 @@ def bind(
 
         field, _ = complete_sockets(rig, field)
     return field
-
-
-def from_bundle(
-    bundle,
-    head,
-    *,
-    model,
-    groups,
-    atlas,
-    observed,
-    out,
-    density=4.0,
-    seed=31,
-    workers=4,
-    envelope=False,
-    contour_frames: np.ndarray | str | Path | None = None,
-    socket_lining=False,
-    short_back=False,
-    surface_ears=False,
-    ear_density=None,
-    balance_cut=False,
-):
-    if balance_cut and not short_back:
-        raise ValueError("--balance-cut requires --short-back")
-    if surface_ears and not envelope:
-        raise ValueError("--surface-ears requires --envelope")
-    if short_back and (not envelope or contour_frames is None):
-        raise ValueError("--short-back requires --envelope and --contour-frames")
-    b = read_bundle(bundle)
-    head, model, groups, out = [
-        Path(path).resolve() for path in (head, model, groups, out)
-    ]
-    if contour_frames is not None:
-        if not envelope:
-            raise ValueError("A measured contour requires envelope sampling")
-        if isinstance(contour_frames, (str, Path)):
-            frames = np.load(contour_frames, allow_pickle=False, mmap_mode="r")
-            if not isinstance(frames, np.ndarray):
-                frames.close()
-                raise TypeError("Expected a .npy array of calibrated frames")
-            contour_frames = frames
-    record = verify(b, head, model)
-    if (out / "actor.json").exists() or (out / "field.npz").exists():
-        raise FileExistsError("Choose an empty destination for the fitted actor")
-    rgb, mass = observations(b, observed)
-    ctx = AssetContext(
-        gnm_model=model,
-        vertex_groups_dir=groups,
-        subject=head / "subject.npz",
-        openxr_map=head / "controls.npz",
-    )
-    rig = _load_rig(ctx, head)
-    surface = sample(
-        rig, head, atlas, density, seed, envelope=envelope, ear_density=ear_density
-    )
-    contour = None
-    if contour_frames is not None:
-        contour = Contour(
-            TrainingViews.from_bundle(b, contour_frames),
-            head,
-            Path(atlas),
-            short_back=short_back,
-            balance_cut=balance_cut,
-        )
-    field = bind(
-        rig,
-        b.splats,
-        surface,
-        rgb,
-        mass,
-        workers,
-        envelope=envelope,
-        contour=contour,
-        socket_lining=socket_lining,
-        surface_ears=surface_ears,
-    )
-    carry_directions(field, observed, b.num_splats)
-    if not all(np.isfinite(v).all() for v in field.values()):
-        raise ValueError("Nonfinite actor fields")
-    out.mkdir(parents=True, exist_ok=True)
-    with (out / "field.npz").open("xb") as f:
-        np.savez(f, **field)
-    names, counts = np.unique(field["part"], return_counts=True)
-    report = {
-        "schema": ACTOR,
-        "native_review": record["reviewed"],
-        "source": record["source"],
-        "hashes": {
-            "subject": record["files"]["subject.npz"],
-            "openxr_map": record["files"]["controls.npz"],
-            "gnm_model": record["model"],
-            "rest_field": file_sha256(out / "field.npz"),
-        },
-        "vertex_group_hashes": {
-            p.name: file_sha256(p) for p in sorted(groups.glob("*.npz"))
-        },
-        "samples": len(field["part"]),
-        "deforming": int(field["count"]),
-        "materials": {str(i): int(n) for i, n in zip(names, counts, strict=True)},
-    }
-    if ear_density is not None:
-        report["ear_density_per_mm2"] = float(ear_density)
-    if surface_ears:
-        report["ear_tissue"] = "envelope"
-    if short_back:
-        report["presentation"] = "short-back"
-    if balance_cut:
-        report["balance_cut"] = True
-    if "socket_rows" in field:
-        start, end = field["socket_rows"]
-        report["posterior_lid_samples"] = int(end - start)
-    with (out / "actor.json").open("x", encoding="utf-8") as f:
-        json.dump(_context(model, groups, head, out) | report, f, indent=2)
-    return report
 
 
 def load_actor(path, bundle=None):

@@ -197,8 +197,7 @@ class BoundSurface:
     @classmethod
     def open(cls, manifest, bundle=None, *, device="cuda"):
         from ...raw.field_model import SurfHeadAvatar
-        from ...raw.from_bundle import load_actor
-        from .archive import binding_id
+        from ...raw.from_bundle import binding_id, load_actor
 
         context = load_actor(manifest, bundle)
         rig = OfficialGNMRig(context, device=device)

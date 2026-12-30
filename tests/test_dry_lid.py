@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 import torch
 
-from gaussian_head_actor.raw import intrinsics
-from gaussian_head_actor.volumetric.relight import archive, dry_lid
-from gaussian_head_actor.volumetric.relight.lid_fold import LidFold
-from gaussian_head_actor.volumetric.relight.optical import OpticalMaterial
+from gaussian_head_actor.legacy import archive, dry_lid
+from gaussian_head_actor.legacy import intrinsics
+from gaussian_head_actor.legacy.lid_fold import LidFold
+from gaussian_head_actor.legacy.optical import OpticalMaterial
 from gaussian_head_actor.volumetric.relight.radiometry import SoftboxStudio
 
 

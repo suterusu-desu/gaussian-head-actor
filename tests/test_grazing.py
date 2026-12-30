@@ -89,7 +89,7 @@ def test_grazing_cap_uses_one_query_and_conserves_arbitrary_source_power():
 
     from gaussian_capture.relight.light import Rays
 
-    from gaussian_head_actor.volumetric.relight.optical import OpticalLayer
+    from gaussian_head_actor.legacy.optical import OpticalLayer
 
     g, xy, w, k = _oblique()
     k[1, 2] = 0.5

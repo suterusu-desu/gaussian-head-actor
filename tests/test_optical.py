@@ -8,14 +8,14 @@ import pytest
 import torch
 from gaussian_capture.relight.light import Lamp, Rays
 
+from gaussian_head_actor.legacy.optical import OpticalLayer, OpticalMaterial
+from gaussian_head_actor.legacy.optical_fit import fit_optics
 from gaussian_head_actor.volumetric.relight.cap_visibility import (
     CapGrid,
     cap_lamp,
     directional,
 )
 from gaussian_head_actor.volumetric.relight.ocular import Globe
-from gaussian_head_actor.volumetric.relight.optical import OpticalLayer, OpticalMaterial
-from gaussian_head_actor.volumetric.relight.optical_fit import fit_optics
 from gaussian_head_actor.volumetric.relight.render import Pose, encode
 from gaussian_head_actor.volumetric.relight.surface import Snapshot
 

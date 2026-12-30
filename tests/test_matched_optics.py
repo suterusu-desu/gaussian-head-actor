@@ -8,8 +8,8 @@ import pytest
 import torch
 from test_optical import fixture, rays
 
-from gaussian_head_actor.volumetric.relight.matched_optics import ApertureFit
-from gaussian_head_actor.volumetric.relight.physical import LitFrame
+from gaussian_head_actor.legacy.matched_optics import ApertureFit
+from gaussian_head_actor.legacy.physical import LitFrame
 
 
 def observed():

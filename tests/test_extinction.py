@@ -10,15 +10,16 @@ import pytest
 import torch
 
 from gaussian_head_actor import cli
-from gaussian_head_actor.raw import extinction as command
-from gaussian_head_actor.volumetric.relight import archive, integration
+from gaussian_head_actor.legacy import archive
+from gaussian_head_actor.legacy import extinction as command
+from gaussian_head_actor.legacy.matched_optics import ApertureFit
+from gaussian_head_actor.legacy.optical import OpticalMaterial
+from gaussian_head_actor.legacy.physical import LitFrame
+from gaussian_head_actor.volumetric.relight import integration
 from gaussian_head_actor.volumetric.relight.extinction import (
     CameraExtinction,
     calibrate,
 )
-from gaussian_head_actor.volumetric.relight.matched_optics import ApertureFit
-from gaussian_head_actor.volumetric.relight.optical import OpticalMaterial
-from gaussian_head_actor.volumetric.relight.physical import LitFrame
 from gaussian_head_actor.volumetric.relight.radiometry import SoftboxStudio
 from gaussian_head_actor.volumetric.relight.render import Pose
 
@@ -133,7 +134,7 @@ def test_calibrate_uses_full_order_and_training_rows():
 
 @pytest.mark.parametrize("mode", ["replay", "fit", "calibration"])
 def test_visibility_and_sorted_draw_share_the_filtered_peak(monkeypatch, mode):
-    from gaussian_head_actor.volumetric.relight import physical
+    from gaussian_head_actor.legacy import physical
 
     s, p, w, k = setup()
     fit = CameraExtinction(s, torch.tensor([[0.0, 1.0]]))
@@ -262,6 +263,7 @@ def test_cli_immutable_and_take_order(tmp_path, monkeypatch):
     monkeypatch.setattr(command, "save_fit", lambda path, a, metadata: metadata)
     args = cli.build_parser().parse_args(
         [
+            "legacy-surface",
             "neutral-extinction",
             "bundle",
             "actor",

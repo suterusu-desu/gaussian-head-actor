@@ -10,14 +10,14 @@ from test_matched_optics import observed
 from test_scleral_paths import coating
 
 from gaussian_head_actor import cli
-from gaussian_head_actor.volumetric.relight.matched_optics import ApertureFit
-from gaussian_head_actor.volumetric.relight.physical import LitFrame
-from gaussian_head_actor.volumetric.relight.render import encode
-from gaussian_head_actor.volumetric.relight.scleral_fit import (
+from gaussian_head_actor.legacy.matched_optics import ApertureFit
+from gaussian_head_actor.legacy.physical import LitFrame
+from gaussian_head_actor.legacy.scleral_fit import (
     _evaluate,
     _observe,
     refit_sclera,
 )
+from gaussian_head_actor.volumetric.relight.render import encode
 
 
 class Photographs:
@@ -151,8 +151,8 @@ def test_scleral_fit_requires_opt_in():
     parser = cli.build_parser()
     common = ["--out", "result.npz", "--originals", "frames", "--targets", "targets"]
     for args in (
-        ["neutral-fit", "bundle", "binding"],
-        ["neutral-optics", "bundle", "binding", "seed.npz"],
+        ["legacy-surface", "neutral-fit", "bundle", "binding"],
+        ["legacy-surface", "neutral-optics", "bundle", "binding", "seed.npz"],
     ):
         assert parser.parse_args(args + common).sclera_views == 0
         flags = args + common + ["--sclera-views", "80"]

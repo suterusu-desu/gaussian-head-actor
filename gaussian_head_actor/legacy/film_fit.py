@@ -8,9 +8,9 @@ import math
 import numpy as np
 import torch
 
+from ..volumetric.relight.render import decode, encode
+from ..volumetric.relight.tear_film import MAX_SLOPE
 from .matched_optics import ApertureFit
-from .render import decode, encode
-from .tear_film import MAX_SLOPE
 
 _SLOPES = (0.0, 0.018, 0.026, 0.032, 0.038, MAX_SLOPE)
 

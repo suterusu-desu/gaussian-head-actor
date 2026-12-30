@@ -339,7 +339,7 @@ def test_filter_size_is_applied_after_transport():
 
 
 def test_neutral_delivery_checks_before_publishing(tmp_path):
-    from gaussian_head_actor.volumetric.relight import delivery
+    from gaussian_head_actor.legacy import delivery
 
     out = tmp_path / "neutral.glb"
     data = describe(head(), **material(400))
@@ -362,10 +362,10 @@ def test_neutral_delivery_checks_before_publishing(tmp_path):
 
 def test_neutral_delivery_cli_and_normal_projection():
     from gaussian_head_actor.cli import build_parser
-    from gaussian_head_actor.volumetric.relight.delivery import _slopes
+    from gaussian_head_actor.legacy.delivery import _slopes
 
     args = build_parser().parse_args(
-        ["neutral-export", "bind.json", "material.npz", "--out", "result.glb", "--ply"]
+        ["legacy-surface", "neutral-export", "bind.json", "material.npz", "--out", "result.glb", "--ply"]
     )
     assert args.ply and args.actor.suffix == ".json"
     table = describe(head())[0]

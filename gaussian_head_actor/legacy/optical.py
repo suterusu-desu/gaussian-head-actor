@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""A measured, rig-bound pigmented layer behind a transparent optical interface.
+"""Retired surface/1 prototype.
+
+A measured, rig-bound pigmented layer behind a transparent optical interface.
 
 Only the existing inner tissue contributes mass. Both eyes, the surrounding
 face and the occluding lids participate in the same volume integral. The
@@ -17,17 +19,17 @@ import torch
 from gaussian_capture.relight.light import Rays
 from gaussian_capture.relight.shading import along, gather
 
-from .cap_visibility import directional
-from .globe_diffuse import Exchange
-from .grazing import grazing_rays
-from .ocular import Globe, camera_grid, dot, glint, sample_chart, transport, unit
-from .render import rasterize
-from .scleral_exchange import Meridian
-from .tear_film import angular_filter
+from ..volumetric.relight.cap_visibility import directional
+from ..volumetric.relight.globe_diffuse import Exchange
+from ..volumetric.relight.grazing import grazing_rays
+from ..volumetric.relight.ocular import Globe, camera_grid, dot, glint, sample_chart, transport, unit
+from ..volumetric.relight.render import rasterize
+from ..volumetric.relight.scleral_exchange import Meridian
+from ..volumetric.relight.tear_film import angular_filter
 
 if TYPE_CHECKING:
-    from .optical_boundary import WetBoundary
-    from .surface import BoundSurface, Snapshot
+    from ..volumetric.relight.optical_boundary import WetBoundary
+    from ..volumetric.relight.surface import BoundSurface, Snapshot
 
 
 @dataclass(frozen=True)
@@ -568,7 +570,7 @@ class OpticalLayer:
                         return glint(
                             sample, emitters, variance=variance
                         ), sample.fresnel
-                    from .tear_film import reflect
+                    from ..volumetric.relight.tear_film import reflect
 
                     return reflect(sample, emitters, variance=variance, slope=slope)
 

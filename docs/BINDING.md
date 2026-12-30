@@ -1,9 +1,12 @@
-# Binding a fitted neutral
+# Reproducing a legacy surface/1 binding
 
-Use this route to build the working field from existing reconstruction and
-fitting artifacts. The original raw-video commands remain available. Both
-routes use the growth implementation in `gaussian_capture`.
-After binding, [fit a neutral material and render new lights](PBR.md).
+For new actors, use [the hybrid pipeline](HYBRID.md). The historical
+`legacy-surface from-bundle` command generates fixed-radius surface samples
+and uses an atlas for hidden tissue. Keep these bindings out of hybrid training.
+
+This page covers reproduction from existing reconstruction and fitting
+artifacts. The independent raw-video commands remain available. For old
+lighting archives, see [legacy neutral material fitting and replay](PBR.md).
 
 ## Inputs and sequence
 
@@ -31,7 +34,7 @@ The fitting tool can run separately. Only its artifacts are required here.
 ```sh
 gaussian-capture validate volume
 gaussian-capture observe volume images.npy observed.npz --lines
-gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --out actor
+gaussian-head-actor legacy-surface from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --out actor
 ```
 
 Use a fresh output directory. Both the splat and camera digests have to match
@@ -105,7 +108,7 @@ For a complete orbit of a bust, include the untouched source frames as a
 second RGB stack if the observation stack has a replaced background.
 
 ```sh
-gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out detailed
+gaussian-head-actor legacy-surface from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out detailed
 ```
 
 `--contour-frames` uses only training cameras in the calibrated order.
@@ -137,7 +140,7 @@ If you prefer a shorter bust for low cameras, keep the measured actor and
 build a separate presentation.
 
 ```sh
-gaussian-head-actor from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --short-back --out short
+gaussian-head-actor legacy-surface from-bundle volume fitted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --short-back --out short
 ```
 
 With a measured contour the binding also discards free samples whose
@@ -191,7 +194,7 @@ gaussian-head-actor exterior-evidence volume actor/actor.json --targets images.n
 gaussian-gnm-fit head-register fitted model.npz proposal.npz adjusted
 # Inspect adjusted/qa-skin and adjusted/qa-rig before continuing.
 gaussian-gnm-fit head-accept adjusted model.npz --reviewed "$REVIEWED_CANDIDATE_DIGEST"
-gaussian-head-actor from-bundle volume adjusted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out adjusted-actor
+gaussian-head-actor legacy-surface from-bundle volume adjusted --model model.npz --groups groups --atlas atlas --observed observed.npz --envelope --contour-frames native.npy --socket-lining --out adjusted-actor
 ```
 
 The evidence command needs CUDA, square calibrated views, a neutral light

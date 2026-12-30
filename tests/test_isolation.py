@@ -4,7 +4,7 @@ from types import SimpleNamespace as Packet
 import pytest
 import torch
 
-from gaussian_head_actor.raw import intrinsics
+from gaussian_head_actor.legacy import intrinsics
 from gaussian_head_actor.volumetric.relight import isolation as iso
 
 

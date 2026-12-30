@@ -4,13 +4,13 @@
 import pytest
 
 from gaussian_head_actor import cli
-from gaussian_head_actor.raw import from_bundle
+from gaussian_head_actor.legacy import from_bundle
 
 
 @pytest.mark.parametrize("enabled", [False, True])
 def test_socket_cli(monkeypatch, enabled):
     parser = cli.build_parser()
-    args = ["from-bundle", "capture", "head"]
+    args = ["legacy-surface", "from-bundle", "capture", "head"]
     for option in ("model", "groups", "atlas", "observed", "out"):
         args.extend(["--" + option, "asset"])
     if enabled:

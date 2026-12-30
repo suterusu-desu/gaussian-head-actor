@@ -6,14 +6,14 @@ from dataclasses import replace
 import pytest
 import torch
 
-from gaussian_head_actor.volumetric.relight.ocular import Globe, unit
-from gaussian_head_actor.volumetric.relight.optical import (
+from gaussian_head_actor.legacy.optical import (
     OpticalMaterial,
     OpticalObservation,
     OpticalSamples,
     scleral_distance,
 )
-from gaussian_head_actor.volumetric.relight.optical_fit import fit_optics
+from gaussian_head_actor.legacy.optical_fit import fit_optics
+from gaussian_head_actor.volumetric.relight.ocular import Globe, unit
 from gaussian_head_actor.volumetric.relight.render import encode
 
 

@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from gaussian_head_actor import cli
-from gaussian_head_actor.raw import intrinsics
-from gaussian_head_actor.volumetric.relight import archive, refine_optics
+from gaussian_head_actor.legacy import archive, refine_optics
+from gaussian_head_actor.legacy import intrinsics
 
 
 @pytest.mark.parametrize("resume", [False, True])
@@ -43,9 +43,9 @@ def test_optical_extension_dispatch(tmp_path, monkeypatch, resume):
 
     monkeypatch.setattr(intrinsics, "save_fit", save)
     args = (
-        ["neutral-optics", "bundle", "actor", str(material)]
+        ["legacy-surface", "neutral-optics", "bundle", "actor", str(material)]
         if resume
-        else ["neutral-fit", "bundle", "actor", "--refine-optics"]
+        else ["legacy-surface", "neutral-fit", "bundle", "actor", "--refine-optics"]
     )
     args += ["--targets", "plate", "--originals", "frames", "--out", str(out)]
     report = cli.execute(cli.build_parser().parse_args(args))

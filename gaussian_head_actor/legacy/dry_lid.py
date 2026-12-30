@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Estimate the exposed upper-lid material from calibrated neutral views.
+"""Retired surface/1 prototype.
+
+Estimate the exposed upper-lid material from calibrated neutral views.
 
 A compressed fold can contain a mixture of lash shadow and unstable
 per-sample albedo. Use strongly supported rays on the dry, unfolded part
@@ -12,7 +14,7 @@ from __future__ import annotations
 
 import torch
 
-from .integration import Integration
+from ..volumetric.relight.integration import Integration
 
 SHAPE = (2, 65, 3)
 EXTENT = 0.32

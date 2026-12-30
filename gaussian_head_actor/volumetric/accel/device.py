@@ -80,7 +80,7 @@ def _load_cuda_driver():
 def compile_cubin(arch: str, unit: str = "material") -> bytes:
     if not arch.startswith("sm_") or not arch[3:].isdigit():
         raise ValueError(f"Unsupported architecture {arch}")
-    if unit not in ("material", "transport", "fiber_profiles"):
+    if unit not in ("material", "transport", "fiber_profiles", "hybrid"):
         raise ValueError(f"Unknown translation unit {unit!r}")
     filename = unit + ".cu"
     code = (_HERE / filename).read_bytes()
@@ -145,5 +145,29 @@ class Program:
             values = (_P * len(items))(*(C.addressof(q) for q in items))
             stream = torch.cuda.current_stream(self.device).cuda_stream
             _check_ok(self.launch(fn, (n + 127) // 128, 1, 1, 128, 1, 1, 0, stream, values, None), name)
+
+        return call
+
+    def bind_grid(self, name: str, *signature):
+        """Launch a typed tile kernel on the current PyTorch stream."""
+        fn = _P()
+        _check_ok(self.lookup(_REF(fn), self.mod, name.encode()), "cuModuleGetFunction " + name)
+
+        def call(grid: tuple[int, int], threads: int, *args) -> None:
+            if len(args) != len(signature) or torch.cuda.current_device() != self.device.index:
+                raise ValueError(name + " invalid arguments or CUDA context")
+            items = []
+            for expected, value in zip(signature, args):
+                if expected is int and type(value) is int and 0 <= value < 2**31:
+                    items.append(C.c_int(value))
+                elif (isinstance(value, torch.Tensor) and value.dtype == expected
+                      and value.device == self.device and value.is_contiguous()
+                      and value.numel()):
+                    items.append(_P(value.data_ptr()))
+                else:
+                    raise ValueError(f"{name}: invalid argument {len(items)} for {expected}")
+            pointers = (_P * len(items))(*(C.addressof(q) for q in items))
+            stream = torch.cuda.current_stream(self.device).cuda_stream
+            _check_ok(self.launch(fn, *grid, 1, threads, 1, 1, 0, stream, pointers, None), name)
 
         return call

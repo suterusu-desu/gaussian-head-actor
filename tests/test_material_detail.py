@@ -9,8 +9,9 @@ import pytest
 import torch
 
 from gaussian_head_actor import cli
-from gaussian_head_actor.raw import intrinsics
-from gaussian_head_actor.volumetric.relight import archive, detail
+from gaussian_head_actor.legacy import archive
+from gaussian_head_actor.legacy import intrinsics
+from gaussian_head_actor.volumetric.relight import detail
 
 
 def test_detail_phase_and_support():
@@ -55,6 +56,7 @@ def test_resume_detail(tmp_path, monkeypatch):
     monkeypatch.setattr(detail, "Detail", Solver)
     command = cli.build_parser().parse_args(
         [
+            "legacy-surface",
             "neutral-detail",
             "bundle",
             "actor",

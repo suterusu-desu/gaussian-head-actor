@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from gaussian_head_actor.volumetric.relight.lid_fold import LidFold, Quadrature
+from gaussian_head_actor.legacy.lid_fold import LidFold
+from gaussian_head_actor.volumetric.relight.quadrature import Quadrature
 
 
 def sample():
@@ -107,7 +108,7 @@ def test_insufficient_data_is_not_mirrored():
 def test_finish_binds_once_and_preserves_source_record(monkeypatch):
     import pytest
 
-    from gaussian_head_actor.raw import intrinsics
+    from gaussian_head_actor.legacy import intrinsics
 
     result = SimpleNamespace(studio=SimpleNamespace(takes=2), lid_fold=None)
     result.enable_lid_fold = lambda: setattr(result, "lid_fold", "bound")

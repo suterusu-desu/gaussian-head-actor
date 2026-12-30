@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import torch
 
-from .lid_fold import Quadrature, _area, _ramp
+from .quadrature import Quadrature, _area, _ramp
 from .render import encode, rasterize
 
 

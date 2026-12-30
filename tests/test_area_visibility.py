@@ -63,7 +63,7 @@ def test_cap_uses_contact_points_without_tissue_offsets():
 
 def test_studio_and_invalid_counts_rejected_before_loading():
     app = build_parser()
-    base = ["neutral-render", "actor.json", "base.npz", "--out", "scene.png"]
+    base = ["legacy-surface", "neutral-render", "actor.json", "base.npz", "--out", "scene.png"]
     assert app.parse_args(base).shadow_rays == 0
     with pytest.raises(ValueError, match="toward"):
         execute(app.parse_args([*base, "--shadow-rays", "4"]))

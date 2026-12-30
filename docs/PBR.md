@@ -1,8 +1,9 @@
-# Relighting a bound neutral
+# Reproducing legacy surface/1 lighting
 
-Start with [a fitted volume and its binding](BINDING.md). This route solves
-for reflectance and light from the neutral photographs. You can change the
-pose or lamp without an expression capture or a painted actor checkpoint.
+For new actors, use [the hybrid pipeline](HYBRID.md). The commands on this
+page are available only under `legacy-surface`. They reproduce the retired
+optical eye and lid model on [a surface/1 binding](BINDING.md). The resulting
+materials and renders are unsuitable for hybrid initialization or evaluation.
 
 ## Inputs
 
@@ -25,10 +26,10 @@ pose or lamp without an expression capture or a painted actor checkpoint.
 ## Fit and check
 
 ```sh
-gaussian-head-actor neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --out lighting.npz
-gaussian-head-actor neutral-render actor/actor.json lighting.npz --take 0 --out studio.png
-gaussian-head-actor neutral-render actor/actor.json lighting.npz --toward -0.8 -0.3 -0.7 --power 3 3 3 --radius 0.024 --samples 5 --yaw 35 --gaze 14 0 --out side.png
-gaussian-head-actor neutral-render actor/actor.json lighting.npz --pitch 25 --toward 0 -1 -1 --power 0 0 0 --out dark.npz
+gaussian-head-actor legacy-surface neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --out lighting.npz
+gaussian-head-actor legacy-surface neutral-render actor/actor.json lighting.npz --take 0 --out studio.png
+gaussian-head-actor legacy-surface neutral-render actor/actor.json lighting.npz --toward -0.8 -0.3 -0.7 --power 3 3 3 --radius 0.024 --samples 5 --yaw 35 --gaze 14 0 --out side.png
+gaussian-head-actor legacy-surface neutral-render actor/actor.json lighting.npz --pitch 25 --toward 0 -1 -1 --power 0 0 0 --out dark.npz
 ```
 
 Use fresh output names. The fit verifies the binding against the bundle.
@@ -70,7 +71,7 @@ To integrate shadows over both a physical lamp and the footprint of the
 receiving tissue, use `--shadow-rays` with `--toward`.
 
 ```sh
-gaussian-head-actor neutral-render actor/actor.json lighting.npz --toward -1 -1 -1 --radius 0.025 --shadow-rays 32 --out shadows.png
+gaussian-head-actor legacy-surface neutral-render actor/actor.json lighting.npz --toward -1 -1 -1 --radius 0.025 --shadow-rays 32 --out shadows.png
 ```
 
 The default is a filtered depth map. Set 1 for a single central ray,
@@ -89,9 +90,9 @@ separate the glints crossing a hair bundle. Use the same registered
 images and order as the neutral fit. The sidecar is optional.
 
 ```sh
-gaussian-head-actor neutral-fibers volume actor/actor.json final.npz --targets matte.npy --originals native.npy --out profiles.npz
-gaussian-head-actor neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --out studio-hair.png
-gaussian-head-actor neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --toward -1 -1 -1 --radius 0.03 --out lamp-hair.png
+gaussian-head-actor legacy-surface neutral-fibers volume actor/actor.json final.npz --targets matte.npy --originals native.npy --out profiles.npz
+gaussian-head-actor legacy-surface neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --out studio-hair.png
+gaussian-head-actor legacy-surface neutral-render actor/actor.json final.npz --fiber-profiles profiles.npz --toward -1 -1 -1 --radius 0.03 --out lamp-hair.png
 ```
 
 The fit estimates reflectance and the proportions of tilted fibers
@@ -115,8 +116,8 @@ eyes. Supply the same training set and take order. To compare the effect of
 the extra angular response, run both commands from the same archive.
 
 ```sh
-gaussian-head-actor neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --out texture.npz
-gaussian-head-actor neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --site-moment --out detail.npz
+gaussian-head-actor legacy-surface neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --out texture.npz
+gaussian-head-actor legacy-surface neutral-detail volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --epochs 5 --site-moment --out detail.npz
 ```
 
 Both passes compare three bands of native luminance at their measured
@@ -146,8 +147,8 @@ Use `--refine-optics` during the fit, or run the following on a saved
 lighting archive to compare the result without another full fit.
 
 ```sh
-gaussian-head-actor neutral-optics volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --out optics.npz
-gaussian-head-actor neutral-render actor/actor.json optics.npz --yaw 55 --gaze -16 0 --out gaze.png
+gaussian-head-actor legacy-surface neutral-optics volume actor/actor.json lighting.npz --targets matte.npy --originals native.npy --out optics.npz
+gaussian-head-actor legacy-surface neutral-render actor/actor.json optics.npz --yaw 55 --gaze -16 0 --out gaze.png
 ```
 
 The upper lid solve uses the visible pigment and an estimate of how much of
@@ -165,9 +166,9 @@ bundle, original sources and matte stack. Keep the input archive for a
 matched comparison.
 
 ```sh
-gaussian-head-actor neutral-optics volume actor/actor.json optics.npz --originals native.npy --targets matte.npy --lid-views 0 --film-views 0 --sclera-views 80 --out shell.npz
-gaussian-head-actor neutral-render actor/actor.json shell.npz --yaw 0 --gaze 22 0 --out lateral.png
-gaussian-head-actor neutral-render actor/actor.json shell.npz --yaw -55 --gaze -22 0 --toward 1 -0.3 -1 --power 3 3 3 --radius 18 --distance 900 --samples 5 --out near.png
+gaussian-head-actor legacy-surface neutral-optics volume actor/actor.json optics.npz --originals native.npy --targets matte.npy --lid-views 0 --film-views 0 --sclera-views 80 --out shell.npz
+gaussian-head-actor legacy-surface neutral-render actor/actor.json shell.npz --yaw 0 --gaze 22 0 --out lateral.png
+gaussian-head-actor legacy-surface neutral-render actor/actor.json shell.npz --yaw -55 --gaze -22 0 --toward 1 -0.3 -1 --power 3 3 3 --radius 18 --distance 900 --samples 5 --out near.png
 ```
 
 Both `neutral-fit` and `neutral-optics` accept `--sclera-views N`. The
@@ -214,9 +215,9 @@ peak radiance.
 
 ```python
 from gaussian_capture.relight.light import Lamp
-from gaussian_head_actor.volumetric.relight.archive import load_fit
+from gaussian_head_actor.legacy.archive import load_fit
 from gaussian_head_actor.volumetric.relight.surface import BoundSurface
-from gaussian_head_actor.raw.intrinsics import camera
+from gaussian_head_actor.legacy.intrinsics import camera
 
 surface = BoundSurface.open("actor/actor.json")
 actor = load_fit("lighting.npz", surface)
@@ -249,7 +250,7 @@ does not establish expression fidelity.
 ## Export for an engine
 
 ```sh
-gaussian-head-actor neutral-export actor/actor.json lighting.npz --out neutral.glb --ply
+gaussian-head-actor legacy-surface neutral-export actor/actor.json lighting.npz --out neutral.glb --ply
 ```
 
 This command runs on CPU and reads both files back for validation. The GLB
@@ -283,8 +284,8 @@ registered neutral vertices in millimetres. Fitting a new neutral requires
 fresh registration or an explicitly transferred reflectance file.
 
 ```sh
-gaussian-head-actor neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --olat sweep.npz --out measured.npz
-gaussian-head-actor neutral-detail volume actor/actor.json measured.npz --originals native.npy --targets matte.npy --olat sweep.npz --out measured-detail.npz
+gaussian-head-actor legacy-surface neutral-fit volume actor/actor.json --originals native.npy --targets matte.npy --olat sweep.npz --out measured.npz
+gaussian-head-actor legacy-surface neutral-detail volume actor/actor.json measured.npz --originals native.npy --targets matte.npy --olat sweep.npz --out measured-detail.npz
 ```
 
 Supply the prior at each stage where it is wanted. The second command
@@ -303,7 +304,7 @@ compare the finished material with this optional pass. It needs a bound
 ear or neck envelope and per-sample tissue confidence.
 
 ```sh
-gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --isolate-fibers --out separated.npz
+gaussian-head-actor legacy-surface neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --isolate-fibers --out separated.npz
 ```
 
 For each training camera, render the solid anatomy without hair. Near its
@@ -331,8 +332,8 @@ An open-eye photograph can bake shadow into the dry fold. After optical
 fitting, try same-side pigment transport on newly exposed upper-lid area.
 
 ```sh
-gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --lid-fold --out fold.npz
-gaussian-head-actor neutral-render actor/actor.json fold.npz --take 0 --out neutral.png
+gaussian-head-actor legacy-surface neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --lid-fold --out fold.npz
+gaussian-head-actor legacy-surface neutral-render actor/actor.json fold.npz --take 0 --out neutral.png
 ```
 
 Use the original take order. The result records `lid-area/1` and rebuilds
@@ -351,7 +352,7 @@ try the other estimator on the same finished material. It can also replace
 the local estimate in a `lid-area/1` archive.
 
 ```sh
-gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-fold --out measured.npz
+gaussian-head-actor legacy-surface neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-fold --out measured.npz
 ```
 
 The estimator projects the fitted diffuse material into the training
@@ -388,7 +389,7 @@ the original take order and the same binding. If you also separate hair
 reflectance, apply that first. Fit directional fibre profiles last.
 
 ```sh
-gaussian-head-actor neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-ears --out ears.npz
+gaussian-head-actor legacy-surface neutral-finish volume actor/actor.json lighting.npz --originals native.npy --targets matte.npy --measure-ears --out ears.npz
 ```
 
 The optional pass renders the full studio image and attributes the

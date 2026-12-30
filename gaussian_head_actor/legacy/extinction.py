@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 from gaussian_capture.bundle import read_bundle
 
-from ..volumetric.relight.archive import load_fit, save_fit
 from ..volumetric.relight.extinction import calibrate
 from ..volumetric.relight.photographs import Photographs
 from ..volumetric.relight.surface import BoundSurface
+from .archive import load_fit, save_fit
 from .intrinsics import _refresh_fold
 
 

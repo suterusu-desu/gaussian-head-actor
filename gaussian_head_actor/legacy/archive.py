@@ -7,33 +7,19 @@ cache, background, photographic targets or executable objects come from the fit.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from .coating import Coating
+from ..raw.from_bundle import binding_id as binding_id
+from ..volumetric.relight.coating import Coating
+from ..volumetric.relight.radiometry import SoftboxStudio
 from .optical import OpticalMaterial
 from .physical import LitActor
-from .radiometry import SoftboxStudio
 
 FORMAT = "gaussian-head-actor.lighting/1"
-
-
-def binding_id(manifest):
-    """Digest the content identities, independent of a move between machines.
-
-    BoundSurface.open checks the assets themselves. This comparison also
-    includes vertex groups and the calibrated input behind the binding.
-    """
-    record = json.loads(Path(manifest).read_text(encoding="utf8"))
-    keys = ("schema", "source", "hashes", "vertex_group_hashes")
-    canonical = json.dumps(
-        {k: record[k] for k in keys}, sort_keys=True, separators=(",", ":")
-    )
-    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def _header(archive, identity):
@@ -186,7 +172,7 @@ def load_fit(path, surface):
         elif "fold" in header:
             actor.enable_lid_fold()
         if "extinction" in header or "camera_extinction" in archive:
-            from .extinction import CameraExtinction
+            from ..volumetric.relight.extinction import CameraExtinction
 
             if (
                 header.get("extinction") != "sheet-area/1"

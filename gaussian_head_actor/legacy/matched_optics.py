@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from .integration import Integration
-from .render import Pose
-from .tear_film import angular_filter
+from ..volumetric.relight.integration import Integration
+from ..volumetric.relight.render import Pose
+from ..volumetric.relight.tear_film import angular_filter
 
 if TYPE_CHECKING:
     from .physical import LitFrame

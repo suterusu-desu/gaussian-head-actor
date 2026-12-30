@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gaussian_head_actor.raw import fiber_profiles, intrinsics
+from gaussian_head_actor.legacy import fiber_profiles, intrinsics
 from gaussian_head_actor.volumetric.relight import fiber_fit
 
 
@@ -91,11 +91,11 @@ def test_package_command_and_render_option(monkeypatch):
     parser = cli.build_parser()
     path = Path("profiles.npz")
     monkeypatch.setattr(fiber_profiles, "fit_neutral_fibers", lambda **kw: kw)
-    fit = parser.parse_args(["neutral-fibers", *_args(path), "--groups", "3"])
+    fit = parser.parse_args(["legacy-surface", "neutral-fibers", *_args(path), "--groups", "3"])
     opts = cli.execute(fit)
     assert opts["groups"] == 3 and opts["out"] == path and "op" not in opts
     monkeypatch.setattr(intrinsics, "render_neutral", lambda **kw: kw)
-    base = ["neutral-render", "actor.json", "coating.npz", "--out", "picture.png"]
+    base = ["legacy-surface", "neutral-render", "actor.json", "coating.npz", "--out", "picture.png"]
     assert cli.execute(parser.parse_args(base))["fiber_profiles"] is None
     with_fibers = parser.parse_args([*base, "--fiber-profiles", str(path)])
     assert cli.execute(with_fibers)["fiber_profiles"] == path

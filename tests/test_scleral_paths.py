@@ -10,11 +10,11 @@ from gaussian_capture.relight.light import Lamp
 from test_matched_optics import observed
 from test_optical import draw, fixture, rays
 
+from gaussian_head_actor.legacy.delivery import _globe_color
+from gaussian_head_actor.legacy.matched_optics import ApertureFit
+from gaussian_head_actor.legacy.optical import OpticalMaterial
+from gaussian_head_actor.legacy.scleral_paths import ScleralPaths
 from gaussian_head_actor.volumetric.relight.cap_visibility import cap_lamp
-from gaussian_head_actor.volumetric.relight.delivery import _globe_color
-from gaussian_head_actor.volumetric.relight.matched_optics import ApertureFit
-from gaussian_head_actor.volumetric.relight.optical import OpticalMaterial
-from gaussian_head_actor.volumetric.relight.scleral_paths import ScleralPaths
 
 
 def coating(seed):

@@ -18,11 +18,11 @@ import torch
 import torch.nn.functional as F
 from scipy.optimize import minimize
 
+from ..volumetric.relight.ocular import unit
+from ..volumetric.relight.render import decode, encode
+from ..volumetric.relight.scleral_exchange import Meridian
 from .matched_optics import ApertureFit
-from .ocular import unit
 from .optical import OpticalSamples, scleral_knots
-from .render import decode, encode
-from .scleral_exchange import Meridian
 
 
 def _display(linear):

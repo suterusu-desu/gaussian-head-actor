@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""An articulated relightable actor. A new pose means new light-space queries."""
+"""Retired surface/1 prototype.
+
+An articulated relightable actor. A new pose means new light-space queries."""
 
 from __future__ import annotations
 
@@ -9,17 +11,17 @@ import numpy as np
 import torch
 from gaussian_capture.surface_sampling import Charts
 
-from .cap_visibility import CapGrid, cap_lamp
-from .coating import Coating
-from .integration import Integration
+from ..volumetric.relight.cap_visibility import CapGrid, cap_lamp
+from ..volumetric.relight.coating import Coating
+from ..volumetric.relight.integration import Integration
+from ..volumetric.relight.optical_boundary import WetBoundary
+from ..volumetric.relight.radiometry import SoftboxStudio, combine
+from ..volumetric.relight.render import encode, rasterize
+from ..volumetric.relight.surface import BoundSurface
+from ..volumetric.relight.tear_film import angular_filter
 from .optical import OpticalLayer, OpticalMaterial
-from .optical_boundary import WetBoundary
 from .optical_fit import fit_optics
-from .radiometry import SoftboxStudio, combine
-from .render import encode, rasterize
 from .scleral_paths import ScleralPaths
-from .surface import BoundSurface
-from .tear_film import angular_filter
 
 
 @dataclass
@@ -265,7 +267,7 @@ class LitFrame:
         if shadow_rays != 0:
             from gaussian_capture.relight.emitter import DiskVisibility
 
-            from .area_visibility import finite_receivers
+            from ..volumetric.relight.area_visibility import finite_receivers
 
             scene = self.snapshot.shadows()
             query = finite_receivers(

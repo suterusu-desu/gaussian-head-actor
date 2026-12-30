@@ -13,8 +13,8 @@ from dataclasses import fields
 import torch
 import torch.nn.functional as F
 
+from ..volumetric.relight.render import encode
 from .optical import OpticalMaterial, OpticalObservation, OpticalSamples
-from .render import encode
 
 
 def _combine(observations):

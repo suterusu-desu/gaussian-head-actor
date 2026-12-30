@@ -15,7 +15,7 @@ gaussian-gnm-fit    ──►  shaped GNM v4 mesh + unbroken rig + lookdev
 
 Companion repositories: [gaussian-capture](https://github.com/suterusu-desu/gaussian-capture) · [gaussian-gnm-fit](https://github.com/suterusu-desu/gaussian-gnm-fit) · [gaussian-hair-groom](https://github.com/suterusu-desu/gaussian-hair-groom). Export any run's calibrated neutral cameras, splats, and frames as a `splat-bundle` with `gaussian-head-actor export-bundle <run_dir> --out <bundle_dir> --save-frames`.
 
-Already have a calibrated volume and a fitted v4 head? [Bind them directly](docs/BINDING.md) with `gaussian-head-actor from-bundle`. Then [fit and replay a relightable neutral](docs/PBR.md) from the original photographs.
+Have a calibrated volume and a registered v4 head? [Build a hybrid actor](docs/HYBRID.md) with `hybrid-bind`, `hybrid-train`, `hybrid-check` and `hybrid-play`. The exterior keeps trainable anisotropic Gaussians. Two refracting eyes and articulated oral meshes share the same camera and depth order. The original [surface binding](docs/BINDING.md) and [neutral material studies](docs/PBR.md) are archived behind `legacy-surface`.
 
 ## Install
 

@@ -228,10 +228,10 @@ def test_short_presentation_preserves_supported_and_rejects_missing_data():
 
 def test_short_back_is_explicit_and_requires_measured_contour(monkeypatch):
     from gaussian_head_actor import cli
-    from gaussian_head_actor.raw import from_bundle
+    from gaussian_head_actor.legacy import from_bundle
 
     parser = cli.build_parser()
-    args = ["from-bundle", "capture", "head"]
+    args = ["legacy-surface", "from-bundle", "capture", "head"]
     for key in ("model", "groups", "atlas", "observed", "out"):
         args.extend(["--" + key, "asset"])
     for flags in ([], ["--envelope"], ["--contour-frames", "raw.npy"]):
@@ -313,7 +313,7 @@ def test_balanced_cut_corrects_only_supported_arcs_and_respects_splits():
 
 
 def test_balancing_requires_short_back():
-    from gaussian_head_actor.raw.from_bundle import from_bundle
+    from gaussian_head_actor.legacy.from_bundle import from_bundle
 
     with pytest.raises(ValueError, match="--balance-cut requires --short-back"):
         from_bundle(
