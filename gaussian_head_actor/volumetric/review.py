@@ -143,13 +143,13 @@ def full_control(stage, q, *, zoom=1.035):
 def controls(config, output, clips):
     import torch
 
-    from .scores import alma, rotate, sustained
+    from .scores import acting, rotate, sustained
     from .stage import VolumetricStage
 
     torch.set_num_threads(2)
     stage = VolumetricStage(config, fade=False, base=0)
     for clip in clips:
-        score = {"performance": alma, "rotate": rotate, "jaw": sustained}[clip]()
+        score = {"performance": acting, "rotate": rotate, "jaw": sustained}[clip]()
         with film(Path(output) / f"{clip}.mp4", score.fps, CONTROL_SIZE, CONTROL_SIZE) as write:
             for i, q in enumerate(score.seq):
                 frame = full_control(stage, q, zoom=1.0 if clip == "rotate" else 1.035)

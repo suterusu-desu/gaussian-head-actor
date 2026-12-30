@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from .raster import T, save_png, u8
-from .scores import alma, cases, play, rotate, sustained
+from .scores import acting, cases, play, rotate, sustained
 
 PARITY_KEYS = (
     "x",
@@ -36,7 +36,7 @@ def parity_trajectory(dense: int = 24) -> list[tuple[str, dict[str, Any]]]:
     for theta in (0, -30, 30):
         for name, v in cases().items():
             samples.append((f"{name}{theta:+}", dict(v, yaw=theta)))
-    for score_fn in (play, rotate, sustained, alma):
+    for score_fn in (play, rotate, sustained, acting):
         q = score_fn().seq
         for i in np.unique(np.linspace(0, len(q) - 1, dense).astype(int)):
             samples.append((f"{score_fn.__name__}_{i:04d}", q[i]))

@@ -68,7 +68,7 @@ PRESETS: dict[str, dict[str, float]] = {
 SCORES: tuple[str, ...] = (
     "control_study",
     "turntable",
-    "alma_study",
+    "acting_study",
     "sustained_jaw_reversal",
     "blink_sweep",
 )
@@ -274,7 +274,7 @@ def build_score(name: str, *, fps: int = 30) -> list[ScoreFrame]:
             )
         return frames
 
-    if name == "alma_study":
+    if name == "acting_study":
         # Full-face living portrait cadence: gaze darts, natural blinks, brow lift, smile, speech.
         total = max(int(round(8.0 * fps)), 32)
         for i in range(total):

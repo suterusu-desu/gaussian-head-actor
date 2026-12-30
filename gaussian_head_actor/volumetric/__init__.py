@@ -7,7 +7,7 @@ from .loader import restore_volumetric_model
 from .material import Footprint, Material, portrait, portrait_base
 from .parity import check_parity_thresholds, compare_stage_frame, parity_trajectory, unmasked_band_displacement_audit
 from .raster import C0, T, ensure_gsplat, make_stage_cam, project, save_png, shade, u8
-from .scores import Score, alma, cases, closure, play, retime, rotate, sustained
+from .scores import Score, acting, cases, closure, play, retime, rotate, sustained
 from .skin_neck import bind_body, load_torso_angles
 from .stage import VolumetricStage
 
@@ -25,7 +25,7 @@ __all__ = [
     "T",
     "VolumetricController",
     "VolumetricStage",
-    "alma",
+    "acting",
     "bind_body",
     "cases",
     "check_parity_thresholds",

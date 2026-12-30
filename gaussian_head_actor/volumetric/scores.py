@@ -171,7 +171,7 @@ def retime(score: Score, *, exact: bool = False) -> Score:
     return score
 
 
-def alma(fps: int = 60, first_read: bool = False, *, reversal: str = "balanced") -> Score:
+def acting(fps: int = 60, first_read: bool = False, *, reversal: str = "balanced") -> Score:
     """39-second comprehensive facial control study (squint, lids, brow, jaw-held reversal, gaze, blink, orbit)."""
     s = Score(fps)
 

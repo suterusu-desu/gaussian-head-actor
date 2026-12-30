@@ -22,7 +22,7 @@ The first command runs the pose controls and six independent motion studies with
 - Press **B** to blink, **R** to reset and **F** to hide the controls. **Save frame** records the last completed Gaussian image at native resolution and its pose as a JSON file. The JSON includes the actor path, checkpoint, actions, source track and hashes of the configuration and explicitly listed calibration files at launch. Keep it private.
 - Choose a study at the bottom and press **Space** to play or pause. Use the arrow keys to step or brackets to jump between chapters. Playback requests the most recent pose to keep up with the source clock. Inspect individual frames using single-step or reduce the playback rate.
 
-**ALMA study** runs a 39-second independent performance with a sustained jaw, smile reversal, pucker and gaze sequence. Compare Moving and Fixed to separate facial motion from camera motion. Drag to override the camera while the gesture continues. Double-click to follow the score again. **Jaw held open** isolates jaw and smile articulation.
+**Acting study** runs a 39-second independent performance with a sustained jaw, smile reversal, pucker and gaze sequence. Compare Moving and Fixed to separate facial motion from camera motion. Drag to override the camera while the gesture continues. Double-click to follow the score again. **Jaw held open** isolates jaw and smile articulation.
 
 **Blink sweep** holds each camera through rest, half, peak and release. Press **D** for the open-eye reference, current render and 6× absolute pixel differences. Both views use the same camera and all other controls. Use the independent anatomical displacement checks for 3D motion.
 

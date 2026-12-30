@@ -13,7 +13,7 @@ from gaussian_head_actor import cli
 from gaussian_head_actor.volumetric import (
     AssetContext,
     VolumetricController,
-    alma,
+    acting,
     cases,
     closure,
     file_sha256,
@@ -145,14 +145,14 @@ def test_scores_and_portrait_presentation() -> None:
     s_play = play()
     s_rot = rotate()
     s_sus = sustained()
-    s_alma_b = alma(reversal="balanced")
-    s_alma_m = alma(reversal="measured")
+    s_acting_b = acting(reversal="balanced")
+    s_acting_m = acting(reversal="measured")
     s_close = closure()
 
     assert len(s_play.seq) > 1000
     assert len(s_rot.seq) > 1000
     assert len(s_sus.seq) > 300
-    assert len(s_alma_b.seq) == len(s_alma_m.seq) == 2340
+    assert len(s_acting_b.seq) == len(s_acting_m.seq) == 2340
     assert len(s_close.seq) > 1000
     assert "rest" in cases() and "blink" in cases() and "grin" in cases()
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .scores import Score, alma, closure, laugh_effort, play, rotate, sustained
+from .scores import Score, acting, closure, laugh_effort, play, rotate, sustained
 
 
 def base() -> dict[str, float]:
@@ -53,12 +53,12 @@ def independent(*, effort: bool = False) -> list[Track]:
     def track(title, score, **kw):
         return Track(title, len(score.seq), score.fps, score=score, **kw)
 
-    study = alma(reversal="balanced")
+    study = acting(reversal="balanced")
     menu = [
         track("Control study", play()),
         track("Turntable", rotate(), zoom=1.0),
-        track("ALMA study  ·  Moving", study, hold_view=True),
-        track("ALMA study  ·  Fixed", study, hold_view=True, fixed=True),
+        track("Acting study  ·  Moving", study, hold_view=True),
+        track("Acting study  ·  Fixed", study, hold_view=True, fixed=True),
         track("Jaw held open", sustained(), hold_view=True),
         track("Blink sweep", closure(), hold_view=True, blink=True),
     ]
