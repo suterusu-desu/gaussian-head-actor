@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gaussian Actor"
+  short_description: "Verify bound head motion from training to playback"
+  default_prompt: "Use $gaussian-actor to trace a deformation through the trained actor and compare measured motion in full-head playback."
