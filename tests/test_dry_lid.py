@@ -25,6 +25,18 @@ def witnesses(n=81):
     return torch.cat(rays), dye
 
 
+def test_dry_estimate_invariant_to_dense_view_sampling():
+    clear, _ = witnesses(125)
+    dirty = clear.clone()
+    dirty[::3, 2:] = 0.98
+    views = [clear, clear.flip(0), clear]
+    reference = dry_lid.estimate([*views, dirty])
+    assert reference.dtype == torch.float32
+    for dense in (dirty.repeat_interleave(32, 0), dirty.repeat(32, 1)):
+        actual = dry_lid.estimate([*views, dense])
+        torch.testing.assert_close(reference, actual, atol=1e-7, rtol=0)
+
+
 def test_dry_estimate_local_robust_and_repeatable():
     clear, dye = witnesses()
     dirty = clear.clone()

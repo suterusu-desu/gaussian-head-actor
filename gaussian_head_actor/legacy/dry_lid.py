@@ -113,6 +113,7 @@ def estimate(observations):
     data = torch.cat(observations)
     if (
         data.ndim != 2
+        or data.dtype != torch.float32
         or data.shape[1] != 5
         or not torch.isfinite(data).all()
         or not ((data[:, 0] == 0) | (data[:, 0] == 1)).all()
@@ -120,13 +121,16 @@ def estimate(observations):
         or (data[:, 2:] > 1.00001).any()
     ):
         raise ValueError("Invalid dry lid observation")
+    # Uniformly duplicating a view's samples must preserve its vote. Accumulate
+    # the normalized weights and all four robust updates before rounding once.
+    data = data.double()
     x, group = data[:, 1], data[:, 0].long()
-    t = torch.linspace(-EXTENT, EXTENT, SHAPE[1], device=x.device)
+    t = torch.linspace(-EXTENT, EXTENT, SHAPE[1], device=x.device, dtype=x.dtype)
     # A camera that sees just one eye cannot vote for the other.
     counts = torch.stack(
         [(obs[:, 0, None] == obs.new_tensor([0, 1])).sum(0) for obs in observations]
     )
-    per_view = counts.sum(1).clamp_min(1).float().reciprocal()
+    per_view = counts.sum(1).clamp_min(1).double().reciprocal()
     log_weight = per_view.log().repeat_interleave(counts.sum(1))
     curves = []
     for eye in (0, 1):
@@ -146,7 +150,7 @@ def estimate(observations):
             c = weight / (1 + dist / 0.010)
             mu = (c / c.sum(1, keepdim=True)) @ rgb
         curves.append(mu)
-    return checked(torch.stack(curves).clamp(0, 1))
+    return checked(torch.stack(curves).clamp(0, 1).float())
 
 
 def cameras(rotations, forward, count):
